@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hội Trí Việt — Đố Vui Tiếng Việt</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<div class="app-shell">
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-badge">NỘI BỘ</span>
+            <h1>Hội Trí Việt</h1>
+        </div>
+        <div class="topbar-meta">
+            <span id="healthBadge" class="status-pill">Đang kiểm tra máy chủ...</span>
+        </div>
+    </header>
+
+    <main class="stage">
+        <!-- Lobby / Mode Selection -->
+        <section id="lobbyView" class="card">
+            <div class="hero-copy">
+                <h2>Chọn chế độ thi đấu</h2>
+                <p>Mỗi lượt gồm <strong>10 câu hỏi</strong>. Trả lời càng nhanh, điểm thưởng càng cao (<code>100 + Bonus</code>).</p>
+            </div>
+
+            <div class="mode-grid" id="modeGrid">
+                <button class="mode-card" data-mode="FILL_BLANK">
+                    <span class="mode-tag">30 giây / câu</span>
+                    <h3>Ca dao, tục ngữ</h3>
+                    <p>Điền từ còn thiếu vào câu ca dao, tục ngữ quen thuộc.</p>
+                    <span class="mode-count" id="count-FILL_BLANK">Đang tải...</span>
+                </button>
+
+                <button class="mode-card" data-mode="WORD_ARRANGEMENT">
+                    <span class="mode-tag">30 giây / câu</span>
+                    <h3>Sắp xếp chữ cái</h3>
+                    <p>Ghép các chữ cái đã xáo thành từ hoặc cụm từ tiếng Việt đúng.</p>
+                    <span class="mode-count" id="count-WORD_ARRANGEMENT">Đang tải...</span>
+                </button>
+
+                <button class="mode-card" data-mode="IMAGE_GUESS">
+                    <span class="mode-tag">30 giây / câu</span>
+                    <h3>Nhìn hình đoán chữ</h3>
+                    <p>Quan sát hình minh hoạ và đoán cụm từ tương ứng.</p>
+                    <span class="mode-count" id="count-IMAGE_GUESS">Đang tải...</span>
+                </button>
+
+                <button class="mode-card" data-mode="MULTIPLE_CHOICE">
+                    <span class="mode-tag">15 giây / câu</span>
+                    <h3>Đố mẹo 4 lựa chọn</h3>
+                    <p>Chọn đáp án A, B, C hoặc D nhanh và chính xác.</p>
+                    <span class="mode-count" id="count-MULTIPLE_CHOICE">Đang tải...</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Active Gameplay -->
+        <section id="gameView" class="card hidden">
+            <div class="hud">
+                <div class="hud-item">
+                    <span class="hud-label">Chế độ</span>
+                    <strong id="hudMode">—</strong>
+                </div>
+                <div class="hud-item">
+                    <span class="hud-label">Câu</span>
+                    <strong id="hudProgress">0 / 10</strong>
+                </div>
+                <div class="hud-item">
+                    <span class="hud-label">Tổng điểm</span>
+                    <strong id="hudScore" class="score-value">0</strong>
+                </div>
+                <div class="hud-item timer-box">
+                    <span class="hud-label">Thời gian</span>
+                    <strong id="hudTimer">--s</strong>
+                </div>
+            </div>
+
+            <div class="timer-bar-track">
+                <div id="timerBar" class="timer-bar-fill"></div>
+            </div>
+
+            <div class="question-stage">
+                <p id="questionPrompt" class="question-prompt"></p>
+
+                <!-- WORD_ARRANGEMENT scrambled letters -->
+                <div id="scrambleBox" class="scramble-box hidden">
+                    <span class="scramble-label">Chữ cái gợi ý:</span>
+                    <div id="scrambleText" class="scramble-letters"></div>
+                </div>
+
+                <!-- IMAGE_GUESS image area -->
+                <div id="imageBox" class="image-box hidden">
+                    <div id="imageLoadingNotice" class="image-status">Đang tải hình... (chưa tính giờ)</div>
+                    <img id="questionImage" alt="Hình câu đố" class="hidden">
+                </div>
+
+                <!-- Text Answer Form (FILL_BLANK, WORD_ARRANGEMENT, IMAGE_GUESS) -->
+                <form id="textAnswerForm" class="answer-form hidden">
+                    <input
+                            id="answerInput"
+                            type="text"
+                            autocomplete="off"
+                            placeholder="Nhập đáp án tiếng Việt có dấu rồi nhấn Enter..."
+                    >
+                    <button id="submitTextBtn" type="submit" class="btn btn-primary">Gửi đáp án</button>
+                </form>
+
+                <!-- Multiple Choice Options -->
+                <div id="choicesGrid" class="choices-grid hidden"></div>
+            </div>
+
+            <!-- Feedback after question finishes -->
+            <div id="feedbackBox" class="feedback-box hidden">
+                <div id="feedbackTitle" class="feedback-title"></div>
+                <p id="feedbackAnswer" class="feedback-detail"></p>
+                <p id="feedbackExplanation" class="feedback-explanation"></p>
+            </div>
+
+            <div class="stage-actions">
+                <button id="abandonBtn" type="button" class="btn btn-ghost">Dừng lượt chơi</button>
+                <button id="nextBtn" type="button" class="btn btn-primary hidden">Câu tiếp theo</button>
+            </div>
+        </section>
+
+        <!-- Session Summary -->
+        <section id="summaryView" class="card hidden">
+            <div class="summary-box">
+                <span id="summaryStatusBadge" class="status-pill">HOÀN THÀNH</span>
+                <h2>Kết quả lượt chơi</h2>
+                <div class="summary-stats">
+                    <div class="stat-tile">
+                        <span>Tổng điểm</span>
+                        <strong id="summaryScore">0</strong>
+                    </div>
+                    <div class="stat-tile">
+                        <span>Số câu đã kết thúc</span>
+                        <strong id="summaryCount">0 / 10</strong>
+                    </div>
+                    <div class="stat-tile">
+                        <span>Đổi hình lỗi</span>
+                        <strong id="summaryReplacements">0 / 2</strong>
+                    </div>
+                </div>
+                <button id="backLobbyBtn" type="button" class="btn btn-primary">Chơi lượt mới</button>
+            </div>
+        </section>
+
+        <div id="toast" class="toast hidden"></div>
+    </main>
+</div>
+
+<script src="/js/app.js"></script>
+</body>
+</html>
