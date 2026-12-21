@@ -25,6 +25,7 @@
         newDisplayName: document.getElementById("newDisplayName"),
         newPassword: document.getElementById("newPassword"),
         newRole: document.getElementById("newRole"),
+        adminQuestionsBody: document.getElementById("adminQuestionsBody"),
         auditLogList: document.getElementById("auditLogList"),
         modeGrid: document.getElementById("modeGrid"),
         hudMode: document.getElementById("hudMode"),
@@ -406,6 +407,66 @@
         btn.addEventListener("click", () => startGame(btn.dataset.mode));
     });
 
+    async function loadAdminQuestions() {
+        try {
+            const questions = await apiFetch("/api/admin/questions");
+            els.adminQuestionsBody.innerHTML = "";
+            for (const q of questions) {
+                const tr = document.createElement("tr");
+
+                const codeTd = document.createElement("td");
+                codeTd.textContent = q.code;
+
+                const typeTd = document.createElement("td");
+                typeTd.textContent = MODE_LABELS[q.type] || q.type;
+
+                const contentTd = document.createElement("td");
+                contentTd.textContent = q.content;
+
+                const diffTd = document.createElement("td");
+                diffTd.textContent = q.difficulty;
+
+                const verifyTd = document.createElement("td");
+                verifyTd.textContent = q.verificationStatus === "VERIFIED" ? "Đã kiểm chứng" : "Cần kiểm chứng";
+
+                const statusTd = document.createElement("td");
+                statusTd.textContent = q.active ? "Đang bật" : "Đang tắt";
+                statusTd.className = q.active ? "badge-on" : "badge-off";
+
+                const actionTd = document.createElement("td");
+                const toggleBtn = document.createElement("button");
+                toggleBtn.type = "button";
+                toggleBtn.className = q.active ? "btn btn-ghost btn-sm" : "btn btn-primary btn-sm";
+                toggleBtn.textContent = q.active ? "Tắt" : "Bật";
+                if (!q.active && q.verificationStatus === "NEEDS_VERIFICATION") {
+                    toggleBtn.disabled = true;
+                    toggleBtn.title = "Cần kiểm chứng nguồn trước khi bật";
+                } else {
+                    toggleBtn.addEventListener("click", async () => {
+                        toggleBtn.disabled = true;
+                        try {
+                            await apiFetch(`/api/admin/questions/${q.id}/status`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ active: !q.active })
+                            });
+                            await Promise.all([loadAdminQuestions(), loadAuditLogs()]);
+                            showToast(`Đã ${q.active ? "tắt" : "bật"} câu ${q.code}.`);
+                        } catch (err) {
+                            showToast(err.message);
+                            toggleBtn.disabled = false;
+                        }
+                    });
+                }
+                actionTd.appendChild(toggleBtn);
+
+                tr.append(codeTd, typeTd, contentTd, diffTd, verifyTd, statusTd, actionTd);
+                els.adminQuestionsBody.appendChild(tr);
+            }
+        } catch (err) {
+            showToast(err.message);
+        }
+    }
+
     async function loadAuditLogs() {
         try {
             const logs = await apiFetch("/api/admin/audit-logs");
@@ -450,7 +511,7 @@
     els.adminToggleBtn.addEventListener("click", async () => {
         stopTimer();
         switchView("admin");
-        await loadAuditLogs();
+        await Promise.all([loadAdminQuestions(), loadAuditLogs()]);
     });
 
     els.closeAdminBtn.addEventListener("click", async () => {

@@ -90,13 +90,32 @@ class SecurityAndAdminIntegrationTest {
         assertThat(auditLogRepository.findTop50ByOrderByCreatedAtDesc())
                 .anyMatch(a -> "CREATE_USER".equals(a.getAction()) && "admin".equals(a.getActorUsername()));
 
-        // 4. Admin cannot activate an unverified question (FB_011)
+        // 4. Admin cannot activate an unverified question (FB_011), but can toggle a verified one with audit log
         Question unverified = questionRepository.findByCode("FB_011").orElseThrow();
         mockMvc.perform(patch("/api/admin/questions/" + unverified.getId() + "/status")
                         .session(adminSession)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"active\":true}"))
                 .andExpect(status().isConflict());
+
+        Question verified = questionRepository.findByCode("FB_001").orElseThrow();
+        mockMvc.perform(patch("/api/admin/questions/" + verified.getId() + "/status")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+
+        mockMvc.perform(patch("/api/admin/questions/" + verified.getId() + "/status")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true));
+
+        assertThat(auditLogRepository.findTop50ByOrderByCreatedAtDesc())
+                .anyMatch(a -> "DISABLE_QUESTION".equals(a.getAction()) && "FB_001".equals(a.getTargetId()))
+                .anyMatch(a -> "ENABLE_QUESTION".equals(a.getAction()) && "FB_001".equals(a.getTargetId()));
 
         // 5. Player A logs in, cannot access admin API, and owns their session exclusively
         MvcResult loginA = mockMvc.perform(post("/api/auth/login")

@@ -494,6 +494,50 @@ body {
     color: var(--muted);
 }
 
+.admin-table-wrap {
+    margin-top: 10px;
+    max-height: 340px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+}
+
+.admin-table th,
+.admin-table td {
+    padding: 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+}
+
+.admin-table th {
+    background: var(--surface-elevated);
+    color: var(--muted);
+    position: sticky;
+    top: 0;
+}
+
+.badge-on {
+    color: var(--success);
+    font-weight: 600;
+}
+
+.badge-off {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.btn-sm {
+    padding: 6px 12px;
+    font-size: 0.82rem;
+}
+
 @media (max-width: 640px) {
     .hud {
         grid-template-columns: repeat(2, 1fr);
