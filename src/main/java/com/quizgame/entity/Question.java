@@ -71,6 +71,37 @@ public class Question {
     protected Question() {
     }
 
+    public Question(
+            String code,
+            QuestionType type,
+            String content,
+            String primaryAnswer,
+            Difficulty difficulty,
+            boolean active,
+            VerificationStatus verificationStatus,
+            String sourceInfo,
+            String imagePath,
+            String imageSource,
+            String imageLicense,
+            String explanation,
+            Instant now
+    ) {
+        this.code = code;
+        this.type = type;
+        this.content = content;
+        this.primaryAnswer = primaryAnswer;
+        this.difficulty = difficulty;
+        this.active = active;
+        this.verificationStatus = verificationStatus;
+        this.sourceInfo = sourceInfo;
+        this.imagePath = imagePath;
+        this.imageSource = imageSource;
+        this.imageLicense = imageLicense;
+        this.explanation = explanation;
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
     public Long getId() {
         return id;
     }

@@ -3,10 +3,13 @@ package com.quizgame.controller;
 import com.quizgame.dto.AdminQuestionView;
 import com.quizgame.dto.AuditLogView;
 import com.quizgame.dto.CreateUserRequest;
+import com.quizgame.dto.CsvImportResponse;
 import com.quizgame.dto.UpdateQuestionStatusRequest;
 import com.quizgame.dto.UserProfileResponse;
 import com.quizgame.service.AdminService;
+import com.quizgame.service.QuestionImportService;
 import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,7 +18,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -27,9 +32,11 @@ import java.util.List;
 public class AdminController {
 
     private final AdminService adminService;
+    private final QuestionImportService questionImportService;
 
-    public AdminController(AdminService adminService) {
+    public AdminController(AdminService adminService, QuestionImportService questionImportService) {
         this.adminService = adminService;
+        this.questionImportService = questionImportService;
     }
 
     @PostMapping("/users")
@@ -59,6 +66,14 @@ public class AdminController {
         return ResponseEntity.ok(
                 adminService.updateQuestionStatus(questionId, request.active(), authentication.getName())
         );
+    }
+
+    @PostMapping(value = "/questions/import-csv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<CsvImportResponse> importQuestionsCsv(
+            @RequestParam("file") MultipartFile file,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(questionImportService.importCsv(file, authentication.getName()));
     }
 
     @GetMapping("/audit-logs")

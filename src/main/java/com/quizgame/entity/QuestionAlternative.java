@@ -31,6 +31,11 @@ public class QuestionAlternative {
     protected QuestionAlternative() {
     }
 
+    public QuestionAlternative(Question question, String answerText) {
+        this.question = question;
+        this.answerText = answerText;
+    }
+
     public Long getId() {
         return id;
     }

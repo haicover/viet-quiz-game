@@ -1,0 +1,3 @@
+code,type,content,primaryAnswer,alternatives,choiceA,choiceB,choiceC,choiceD,difficulty,sourceInfo,imagePath,imageSource,imageLicense,explanation,active
+FB_CSV_001,FILL_BLANK,"Đất lành ____ đậu.",chim,"",,,,,"EASY","Kho tàng tục ngữ ca dao Việt Nam (dân gian)",,,,"Nơi bình yên, tốt đẹp sẽ thu hút mọi người tìm đến.",true
+MC_CSV_001,MULTIPLE_CHOICE,"Từ ghép nào chỉ đồ dùng để viết?",B,"","Bút chì","Bút mực","Thước kẻ","Cục tẩy","EASY","Biên soạn nội bộ",,,,"Ví dụ câu trắc nghiệm import từ CSV.",true

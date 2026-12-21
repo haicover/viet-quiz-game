@@ -25,6 +25,9 @@
         newDisplayName: document.getElementById("newDisplayName"),
         newPassword: document.getElementById("newPassword"),
         newRole: document.getElementById("newRole"),
+        csvImportForm: document.getElementById("csvImportForm"),
+        csvFileInput: document.getElementById("csvFileInput"),
+        csvImportResult: document.getElementById("csvImportResult"),
         adminQuestionsBody: document.getElementById("adminQuestionsBody"),
         auditLogList: document.getElementById("auditLogList"),
         modeGrid: document.getElementById("modeGrid"),
@@ -535,6 +538,36 @@
             els.newPassword.value = "";
             await loadAuditLogs();
             showToast("Đã tạo tài khoản mới thành công.");
+        } catch (err) {
+            showToast(err.message);
+        }
+    });
+
+    els.csvImportForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const file = els.csvFileInput.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+            const response = await fetch("/api/admin/questions/import-csv", {
+                method: "POST",
+                body: formData
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(data.message || "Import CSV thất bại");
+            }
+            const lines = [`Đã import: ${data.importedCount} câu | Bỏ qua: ${data.skippedCount} dòng`];
+            if (data.errors && data.errors.length > 0) {
+                lines.push(...data.errors);
+            }
+            els.csvImportResult.textContent = lines.join("\n");
+            els.csvImportResult.classList.remove("hidden");
+            els.csvFileInput.value = "";
+            await Promise.all([loadAdminQuestions(), loadAuditLogs()]);
         } catch (err) {
             showToast(err.message);
         }

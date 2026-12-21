@@ -192,6 +192,17 @@
             </div>
 
             <div class="admin-block">
+                <h3>Import câu hỏi từ file CSV</h3>
+                <p class="admin-hint">Bắt buộc có nguồn mới được bật; trắc nghiệm phải đủ 4 lựa chọn A, B, C, D.</p>
+                <form id="csvImportForm" class="csv-form">
+                    <input id="csvFileInput" type="file" accept=".csv,text/csv" required>
+                    <button type="submit" class="btn btn-primary btn-sm">Import CSV</button>
+                    <a href="/templates/questions_sample.csv" download="questions_sample.csv" class="btn btn-ghost btn-sm">Tải file CSV mẫu</a>
+                </form>
+                <div id="csvImportResult" class="csv-result hidden"></div>
+            </div>
+
+            <div class="admin-block">
                 <h3>Quản lý câu hỏi (Bật / Tắt)</h3>
                 <div class="admin-table-wrap">
                     <table class="admin-table">

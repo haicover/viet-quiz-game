@@ -34,6 +34,12 @@ public class QuestionChoice {
     protected QuestionChoice() {
     }
 
+    public QuestionChoice(Question question, String choiceLabel, String choiceText) {
+        this.question = question;
+        this.choiceLabel = choiceLabel;
+        this.choiceText = choiceText;
+    }
+
     public Long getId() {
         return id;
     }

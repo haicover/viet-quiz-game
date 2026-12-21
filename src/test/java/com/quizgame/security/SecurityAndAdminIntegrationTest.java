@@ -14,14 +14,18 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.nio.charset.StandardCharsets;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -116,6 +120,32 @@ class SecurityAndAdminIntegrationTest {
         assertThat(auditLogRepository.findTop50ByOrderByCreatedAtDesc())
                 .anyMatch(a -> "DISABLE_QUESTION".equals(a.getAction()) && "FB_001".equals(a.getTargetId()))
                 .anyMatch(a -> "ENABLE_QUESTION".equals(a.getAction()) && "FB_001".equals(a.getTargetId()));
+
+        // 4b. Admin CSV import validates 4 choices and sourceInfo
+        String csvContent = """
+                code,type,content,primaryAnswer,alternatives,choiceA,choiceB,choiceC,choiceD,difficulty,sourceInfo,imagePath,imageSource,imageLicense,explanation,active
+                FB_CSV_T1,FILL_BLANK,"Đất lành ____ đậu.",chim,"",,,,,"EASY","Kho tàng tục ngữ ca dao Việt Nam (dân gian)",,,,"Giải thích mẫu",true
+                MC_CSV_BAD,MULTIPLE_CHOICE,"Thiếu lựa chọn D",A,"","Một","Hai","Ba","","EASY","Biên soạn nội bộ",,,,"Thiếu lựa chọn",true
+                FB_CSV_NOSRC,FILL_BLANK,"Chưa có nguồn mà bật",test,"",,,,,"EASY","",,,,"Chưa nguồn",true
+                """;
+        MockMultipartFile csvFile = new MockMultipartFile(
+                "file",
+                "questions.csv",
+                "text/csv",
+                csvContent.getBytes(StandardCharsets.UTF_8)
+        );
+        mockMvc.perform(multipart("/api/admin/questions/import-csv")
+                        .file(csvFile)
+                        .session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.importedCount").value(1))
+                .andExpect(jsonPath("$.skippedCount").value(2));
+
+        assertThat(questionRepository.findByCode("FB_CSV_T1")).isPresent();
+        assertThat(questionRepository.findByCode("MC_CSV_BAD")).isEmpty();
+        assertThat(questionRepository.findByCode("FB_CSV_NOSRC")).isEmpty();
+        assertThat(auditLogRepository.findTop50ByOrderByCreatedAtDesc())
+                .anyMatch(a -> "IMPORT_QUESTIONS_CSV".equals(a.getAction()));
 
         // 5. Player A logs in, cannot access admin API, and owns their session exclusively
         MvcResult loginA = mockMvc.perform(post("/api/auth/login")
