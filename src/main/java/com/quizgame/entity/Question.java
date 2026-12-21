@@ -130,4 +130,9 @@ public class Question {
     public Instant getUpdatedAt() {
         return updatedAt;
     }
+
+    public void updateActiveStatus(boolean active, Instant now) {
+        this.active = active;
+        this.updatedAt = now;
+    }
 }

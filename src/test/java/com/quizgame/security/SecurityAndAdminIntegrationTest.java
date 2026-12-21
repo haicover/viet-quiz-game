@@ -1,0 +1,144 @@
+package com.quizgame.security;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.quizgame.entity.Question;
+import com.quizgame.entity.UserAccount;
+import com.quizgame.repository.AdminAuditLogRepository;
+import com.quizgame.repository.QuestionRepository;
+import com.quizgame.repository.UserAccountRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {
+        "app.scheduling.enabled=false",
+        "app.bootstrap.admin-username=admin",
+        "app.bootstrap.admin-password=AdminTestPassword!123"
+})
+@AutoConfigureMockMvc
+@Testcontainers
+class SecurityAndAdminIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private UserAccountRepository userRepository;
+
+    @Autowired
+    private AdminAuditLogRepository auditLogRepository;
+
+    @Autowired
+    private QuestionRepository questionRepository;
+
+    @Test
+    void enforcesInviteOnlyAuthOwnershipAdminRbacAuditAndRateLimit() throws Exception {
+        // 1. Public health works; protected endpoints require auth
+        mockMvc.perform(get("/api/health")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/questions/summary")).andExpect(status().isUnauthorized());
+
+        // 2. Admin logs in
+        MvcResult adminLogin = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"AdminTestPassword!123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andReturn();
+        MockHttpSession adminSession = (MockHttpSession) adminLogin.getRequest().getSession(false);
+        assertThat(adminSession).isNotNull();
+
+        // 3. Admin creates two players with BCrypt-hashed passwords and audit logging
+        mockMvc.perform(post("/api/admin/users")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"player_a\",\"displayName\":\"Người Chơi A\",\"password\":\"PlayerAPass123!\",\"role\":\"PLAYER\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("player_a"));
+
+        mockMvc.perform(post("/api/admin/users")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"player_b\",\"displayName\":\"Người Chơi B\",\"password\":\"PlayerBPass123!\",\"role\":\"PLAYER\"}"))
+                .andExpect(status().isOk());
+
+        UserAccount playerA = userRepository.findByUsernameIgnoreCase("player_a").orElseThrow();
+        assertThat(playerA.getPasswordHash()).startsWith("$2");
+        assertThat(auditLogRepository.findTop50ByOrderByCreatedAtDesc())
+                .anyMatch(a -> "CREATE_USER".equals(a.getAction()) && "admin".equals(a.getActorUsername()));
+
+        // 4. Admin cannot activate an unverified question (FB_011)
+        Question unverified = questionRepository.findByCode("FB_011").orElseThrow();
+        mockMvc.perform(patch("/api/admin/questions/" + unverified.getId() + "/status")
+                        .session(adminSession)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":true}"))
+                .andExpect(status().isConflict());
+
+        // 5. Player A logs in, cannot access admin API, and owns their session exclusively
+        MvcResult loginA = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"player_a\",\"password\":\"PlayerAPass123!\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        MockHttpSession sessionA = (MockHttpSession) loginA.getRequest().getSession(false);
+
+        mockMvc.perform(get("/api/admin/users").session(sessionA))
+                .andExpect(status().isForbidden());
+
+        MvcResult started = mockMvc.perform(post("/api/sessions")
+                        .session(sessionA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mode\":\"FILL_BLANK\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode sessionJson = objectMapper.readTree(started.getResponse().getContentAsString());
+        String gameSessionId = sessionJson.get("gameSessionId").asText();
+
+        // Player B logs in and cannot access Player A's session
+        MvcResult loginB = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"player_b\",\"password\":\"PlayerBPass123!\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        MockHttpSession sessionB = (MockHttpSession) loginB.getRequest().getSession(false);
+
+        mockMvc.perform(get("/api/sessions/" + gameSessionId).session(sessionB))
+                .andExpect(status().isForbidden());
+
+        // 6. Rate limiting on repeated login attempts
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"rate_target\",\"password\":\"WrongPass123!\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"rate_target\",\"password\":\"WrongPass123!\"}"))
+                .andExpect(status().isTooManyRequests());
+    }
+}

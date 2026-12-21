@@ -10,3 +10,8 @@ logging:
   level:
     com.quizgame: INFO
     org.flywaydb: INFO
+
+app:
+  bootstrap:
+    admin-username: ${ADMIN_BOOTSTRAP_USERNAME:admin}
+    admin-password: ${ADMIN_BOOTSTRAP_PASSWORD:AdminDev@2026!}
