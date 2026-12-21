@@ -1,0 +1,33 @@
+package com.quizgame.dto;
+
+import com.quizgame.entity.QuestionInstanceStatus;
+import com.quizgame.entity.QuestionType;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Player-facing question view. Correct answer and explanation are strictly null
+ * until the question has finished (ANSWERED or EXPIRED).
+ */
+public record QuestionInstanceView(
+        UUID questionInstanceId,
+        int sequenceNo,
+        QuestionType type,
+        QuestionInstanceStatus status,
+        String prompt,
+        String scrambledText,
+        String imagePath,
+        List<QuestionChoiceView> choices,
+        Instant issuedAt,
+        Instant imageConfirmDeadline,
+        Instant startedAt,
+        Instant deadline,
+        int totalSeconds,
+        Boolean correct,
+        Long scoreAwarded,
+        String correctAnswer,
+        String explanation
+) {
+}
