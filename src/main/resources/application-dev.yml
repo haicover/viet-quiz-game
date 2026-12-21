@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/quizgame_db}
+    username: ${DB_USERNAME:quizgame_user}
+    password: ${DB_PASSWORD:quizgame_dev_secret}
+  jpa:
+    show-sql: false
+
+logging:
+  level:
+    com.quizgame: INFO
+    org.flywaydb: INFO
