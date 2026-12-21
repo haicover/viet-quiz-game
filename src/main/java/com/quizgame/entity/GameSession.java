@@ -4,7 +4,10 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
@@ -16,6 +19,10 @@ public class GameSession {
 
     @Id
     private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    private UserAccount user;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -49,8 +56,9 @@ public class GameSession {
     protected GameSession() {
     }
 
-    public GameSession(UUID id, QuestionType mode, int totalQuestions, Instant now) {
+    public GameSession(UUID id, UserAccount user, QuestionType mode, int totalQuestions, Instant now) {
         this.id = id;
+        this.user = user;
         this.mode = mode;
         this.status = SessionStatus.IN_PROGRESS;
         this.totalQuestions = totalQuestions;
@@ -59,6 +67,10 @@ public class GameSession {
         this.imageReplacementsUsed = 0;
         this.createdAt = now;
         this.updatedAt = now;
+    }
+
+    public UserAccount getUser() {
+        return user;
     }
 
     public UUID getId() {

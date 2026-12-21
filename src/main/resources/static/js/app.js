@@ -8,9 +8,24 @@
 
     const els = {
         healthBadge: document.getElementById("healthBadge"),
+        userBadge: document.getElementById("userBadge"),
+        adminToggleBtn: document.getElementById("adminToggleBtn"),
+        logoutBtn: document.getElementById("logoutBtn"),
+        loginView: document.getElementById("loginView"),
+        loginForm: document.getElementById("loginForm"),
+        loginUsername: document.getElementById("loginUsername"),
+        loginPassword: document.getElementById("loginPassword"),
         lobbyView: document.getElementById("lobbyView"),
         gameView: document.getElementById("gameView"),
         summaryView: document.getElementById("summaryView"),
+        adminView: document.getElementById("adminView"),
+        closeAdminBtn: document.getElementById("closeAdminBtn"),
+        createUserForm: document.getElementById("createUserForm"),
+        newUsername: document.getElementById("newUsername"),
+        newDisplayName: document.getElementById("newDisplayName"),
+        newPassword: document.getElementById("newPassword"),
+        newRole: document.getElementById("newRole"),
+        auditLogList: document.getElementById("auditLogList"),
         modeGrid: document.getElementById("modeGrid"),
         hudMode: document.getElementById("hudMode"),
         hudProgress: document.getElementById("hudProgress"),
@@ -42,6 +57,7 @@
         toast: document.getElementById("toast")
     };
 
+    let currentUser = null;
     let currentState = null;
     let clockOffsetMs = 0;
     let timerInterval = null;
@@ -68,9 +84,25 @@
     }
 
     function switchView(viewName) {
+        els.loginView.classList.toggle("hidden", viewName !== "login");
         els.lobbyView.classList.toggle("hidden", viewName !== "lobby");
         els.gameView.classList.toggle("hidden", viewName !== "game");
         els.summaryView.classList.toggle("hidden", viewName !== "summary");
+        els.adminView.classList.toggle("hidden", viewName !== "admin");
+    }
+
+    function updateUserChrome(user) {
+        currentUser = user;
+        if (user) {
+            els.userBadge.textContent = `${user.displayName} (${user.role})`;
+            els.userBadge.classList.remove("hidden");
+            els.logoutBtn.classList.remove("hidden");
+            els.adminToggleBtn.classList.toggle("hidden", user.role !== "ADMIN");
+        } else {
+            els.userBadge.classList.add("hidden");
+            els.logoutBtn.classList.add("hidden");
+            els.adminToggleBtn.classList.add("hidden");
+        }
     }
 
     function stopTimer() {
@@ -374,15 +406,102 @@
         btn.addEventListener("click", () => startGame(btn.dataset.mode));
     });
 
+    async function loadAuditLogs() {
+        try {
+            const logs = await apiFetch("/api/admin/audit-logs");
+            els.auditLogList.innerHTML = "";
+            for (const entry of logs) {
+                const div = document.createElement("div");
+                div.className = "audit-item";
+                div.textContent = `[${entry.createdAt}] ${entry.actorUsername} -> ${entry.action} (${entry.targetType}:${entry.targetId}) ${entry.details || ""}`;
+                els.auditLogList.appendChild(div);
+            }
+        } catch (err) {
+            showToast(err.message);
+        }
+    }
+
+    els.loginForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+            const user = await apiFetch("/api/auth/login", {
+                method: "POST",
+                body: JSON.stringify({
+                    username: els.loginUsername.value,
+                    password: els.loginPassword.value
+                })
+            });
+            els.loginPassword.value = "";
+            updateUserChrome(user);
+            await initLobby();
+        } catch (err) {
+            showToast(err.message);
+        }
+    });
+
+    els.logoutBtn.addEventListener("click", async () => {
+        stopTimer();
+        await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+        currentState = null;
+        updateUserChrome(null);
+        switchView("login");
+    });
+
+    els.adminToggleBtn.addEventListener("click", async () => {
+        stopTimer();
+        switchView("admin");
+        await loadAuditLogs();
+    });
+
+    els.closeAdminBtn.addEventListener("click", async () => {
+        await initLobby();
+    });
+
+    els.createUserForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+            await apiFetch("/api/admin/users", {
+                method: "POST",
+                body: JSON.stringify({
+                    username: els.newUsername.value,
+                    displayName: els.newDisplayName.value,
+                    password: els.newPassword.value,
+                    role: els.newRole.value
+                })
+            });
+            els.newUsername.value = "";
+            els.newDisplayName.value = "";
+            els.newPassword.value = "";
+            await loadAuditLogs();
+            showToast("Đã tạo tài khoản mới thành công.");
+        } catch (err) {
+            showToast(err.message);
+        }
+    });
+
     async function initLobby() {
         try {
-            const [health, summary] = await Promise.all([
-                apiFetch("/api/health"),
-                apiFetch("/api/questions/summary")
-            ]);
+            const health = await apiFetch("/api/health");
             els.healthBadge.textContent = `Máy chủ: ${health.status}`;
             els.healthBadge.classList.add("ok");
+        } catch (err) {
+            els.healthBadge.textContent = "Mất kết nối máy chủ";
+            showToast(err.message);
+            return;
+        }
 
+        try {
+            const me = await apiFetch("/api/auth/me");
+            updateUserChrome(me);
+        } catch {
+            updateUserChrome(null);
+            switchView("login");
+            return;
+        }
+
+        try {
+            const summary = await apiFetch("/api/questions/summary");
+            switchView("lobby");
             const counts = summary.activeCountsByType || {};
             for (const mode of Object.keys(MODE_LABELS)) {
                 const count = counts[mode] ?? 0;
@@ -392,7 +511,6 @@
                 if (cardEl) cardEl.disabled = count < summary.questionsPerSession;
             }
         } catch (err) {
-            els.healthBadge.textContent = "Mất kết nối máy chủ";
             showToast(err.message);
         }
     }

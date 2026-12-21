@@ -15,12 +15,34 @@
         </div>
         <div class="topbar-meta">
             <span id="healthBadge" class="status-pill">Đang kiểm tra máy chủ...</span>
+            <span id="userBadge" class="status-pill hidden"></span>
+            <button id="adminToggleBtn" type="button" class="btn btn-ghost hidden">Quản trị</button>
+            <button id="logoutBtn" type="button" class="btn btn-ghost hidden">Đăng xuất</button>
         </div>
     </header>
 
     <main class="stage">
+        <!-- Internal Invite-Only Login -->
+        <section id="loginView" class="card hidden">
+            <div class="hero-copy">
+                <h2>Đăng nhập nội bộ</h2>
+                <p>Phiên bản chạy thử chỉ dành cho thành viên được cấp tài khoản.</p>
+            </div>
+            <form id="loginForm" class="login-form">
+                <label>
+                    <span>Tên đăng nhập</span>
+                    <input id="loginUsername" type="text" autocomplete="username" required>
+                </label>
+                <label>
+                    <span>Mật khẩu</span>
+                    <input id="loginPassword" type="password" autocomplete="current-password" required>
+                </label>
+                <button type="submit" class="btn btn-primary">Đăng nhập</button>
+            </form>
+        </section>
+
         <!-- Lobby / Mode Selection -->
-        <section id="lobbyView" class="card">
+        <section id="lobbyView" class="card hidden">
             <div class="hero-copy">
                 <h2>Chọn chế độ thi đấu</h2>
                 <p>Mỗi lượt gồm <strong>10 câu hỏi</strong>. Trả lời càng nhanh, điểm thưởng càng cao (<code>100 + Bonus</code>).</p>
@@ -145,6 +167,33 @@
                     </div>
                 </div>
                 <button id="backLobbyBtn" type="button" class="btn btn-primary">Chơi lượt mới</button>
+            </div>
+        </section>
+
+        <!-- Admin Panel (ROLE_ADMIN only) -->
+        <section id="adminView" class="card hidden">
+            <div class="admin-header">
+                <h2>Bảng quản trị nội bộ</h2>
+                <button id="closeAdminBtn" type="button" class="btn btn-ghost">Quay lại chơi</button>
+            </div>
+
+            <div class="admin-block">
+                <h3>Tạo tài khoản người chơi (tên giả)</h3>
+                <form id="createUserForm" class="admin-form">
+                    <input id="newUsername" type="text" placeholder="username (vd: nguoichoi01)" required>
+                    <input id="newDisplayName" type="text" placeholder="Tên hiển thị" required>
+                    <input id="newPassword" type="password" placeholder="Mật khẩu (>= 8 ký tự)" required>
+                    <select id="newRole">
+                        <option value="PLAYER">PLAYER</option>
+                        <option value="ADMIN">ADMIN</option>
+                    </select>
+                    <button type="submit" class="btn btn-primary">Tạo tài khoản</button>
+                </form>
+            </div>
+
+            <div class="admin-block">
+                <h3>Nhật ký thao tác quản trị gần nhất</h3>
+                <div id="auditLogList" class="audit-list"></div>
             </div>
         </section>
 

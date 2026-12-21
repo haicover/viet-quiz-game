@@ -10,6 +10,8 @@ import com.quizgame.entity.QuestionInstance;
 import com.quizgame.entity.QuestionInstanceStatus;
 import com.quizgame.entity.QuestionType;
 import com.quizgame.entity.SessionStatus;
+import com.quizgame.entity.UserAccount;
+import com.quizgame.exception.ForbiddenOperationException;
 import com.quizgame.exception.GameRuleException;
 import com.quizgame.exception.ResourceNotFoundException;
 import com.quizgame.repository.GameSessionRepository;
@@ -17,6 +19,7 @@ import com.quizgame.repository.QuestionAlternativeRepository;
 import com.quizgame.repository.QuestionChoiceRepository;
 import com.quizgame.repository.QuestionInstanceRepository;
 import com.quizgame.repository.QuestionRepository;
+import com.quizgame.repository.UserAccountRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,6 +53,7 @@ public class GameSessionService {
     private final QuestionRepository questionRepository;
     private final QuestionAlternativeRepository alternativeRepository;
     private final QuestionChoiceRepository choiceRepository;
+    private final UserAccountRepository userRepository;
     private final AnswerNormalizer answerNormalizer;
     private final ScoringService scoringService;
     private final WordScrambler wordScrambler;
@@ -62,6 +66,7 @@ public class GameSessionService {
             QuestionRepository questionRepository,
             QuestionAlternativeRepository alternativeRepository,
             QuestionChoiceRepository choiceRepository,
+            UserAccountRepository userRepository,
             AnswerNormalizer answerNormalizer,
             ScoringService scoringService,
             WordScrambler wordScrambler,
@@ -72,6 +77,7 @@ public class GameSessionService {
         this.questionRepository = questionRepository;
         this.alternativeRepository = alternativeRepository;
         this.choiceRepository = choiceRepository;
+        this.userRepository = userRepository;
         this.answerNormalizer = answerNormalizer;
         this.scoringService = scoringService;
         this.wordScrambler = wordScrambler;
@@ -79,14 +85,17 @@ public class GameSessionService {
     }
 
     @Transactional
-    public SessionStateResponse startSession(QuestionType mode) {
+    public SessionStateResponse startSession(QuestionType mode, String username) {
+        UserAccount user = userRepository.findByUsernameIgnoreCase(username)
+                .orElseThrow(() -> new ResourceNotFoundException("User account not found"));
+
         long activeCount = questionRepository.countByTypeAndActiveTrue(mode);
         if (activeCount < QUESTIONS_PER_SESSION) {
             throw new GameRuleException("Not enough active questions for mode " + mode);
         }
 
         Instant now = Instant.now(clock);
-        GameSession session = new GameSession(UUID.randomUUID(), mode, QUESTIONS_PER_SESSION, now);
+        GameSession session = new GameSession(UUID.randomUUID(), user, mode, QUESTIONS_PER_SESSION, now);
         sessionRepository.save(session);
 
         QuestionInstance first = issueNextQuestionInternal(session, 1, now);
@@ -94,18 +103,18 @@ public class GameSessionService {
     }
 
     @Transactional
-    public SessionStateResponse getSessionState(UUID sessionId) {
+    public SessionStateResponse getSessionState(UUID sessionId, String username) {
         Instant now = Instant.now(clock);
-        GameSession session = findSessionForUpdate(sessionId);
+        GameSession session = findOwnedSessionForUpdate(sessionId, username);
         expireOpenQuestionIfOverdue(session, now);
         QuestionInstance current = instanceRepository.findFirstBySessionIdOrderByIssuedAtDesc(sessionId).orElse(null);
         return buildSessionState(session, current, now);
     }
 
     @Transactional
-    public SessionStateResponse nextQuestion(UUID sessionId) {
+    public SessionStateResponse nextQuestion(UUID sessionId, String username) {
         Instant now = Instant.now(clock);
-        GameSession session = findSessionForUpdate(sessionId);
+        GameSession session = findOwnedSessionForUpdate(sessionId, username);
         expireOpenQuestionIfOverdue(session, now);
 
         if (session.getStatus() != SessionStatus.IN_PROGRESS) {
@@ -127,9 +136,9 @@ public class GameSessionService {
     }
 
     @Transactional
-    public SessionStateResponse confirmImageReady(UUID sessionId, UUID instanceId) {
+    public SessionStateResponse confirmImageReady(UUID sessionId, UUID instanceId, String username) {
         Instant now = Instant.now(clock);
-        GameSession session = findSessionForUpdate(sessionId);
+        GameSession session = findOwnedSessionForUpdate(sessionId, username);
         QuestionInstance qi = findInstanceInSession(sessionId, instanceId);
 
         if (qi.getQuestion().getType() != QuestionType.IMAGE_GUESS) {
@@ -156,9 +165,9 @@ public class GameSessionService {
     }
 
     @Transactional
-    public SessionStateResponse reportImageFailed(UUID sessionId, UUID instanceId) {
+    public SessionStateResponse reportImageFailed(UUID sessionId, UUID instanceId, String username) {
         Instant now = Instant.now(clock);
-        GameSession session = findSessionForUpdate(sessionId);
+        GameSession session = findOwnedSessionForUpdate(sessionId, username);
         QuestionInstance qi = findInstanceInSession(sessionId, instanceId);
 
         if (qi.getQuestion().getType() != QuestionType.IMAGE_GUESS) {
@@ -174,9 +183,9 @@ public class GameSessionService {
     }
 
     @Transactional
-    public SessionStateResponse submitAnswer(UUID sessionId, UUID instanceId, String rawAnswer) {
+    public SessionStateResponse submitAnswer(UUID sessionId, UUID instanceId, String rawAnswer, String username) {
         Instant receivedAt = Instant.now(clock);
-        GameSession session = findSessionForUpdate(sessionId);
+        GameSession session = findOwnedSessionForUpdate(sessionId, username);
         QuestionInstance qi = findInstanceInSession(sessionId, instanceId);
 
         if (qi.getStatus() == QuestionInstanceStatus.ANSWERED
@@ -231,9 +240,9 @@ public class GameSessionService {
     }
 
     @Transactional
-    public SessionStateResponse abandonSession(UUID sessionId) {
+    public SessionStateResponse abandonSession(UUID sessionId, String username) {
         Instant now = Instant.now(clock);
-        GameSession session = findSessionForUpdate(sessionId);
+        GameSession session = findOwnedSessionForUpdate(sessionId, username);
         if (session.getStatus() == SessionStatus.IN_PROGRESS) {
             session.markAbandoned(now);
         }
@@ -395,6 +404,14 @@ public class GameSessionService {
             }
         }
         return false;
+    }
+
+    private GameSession findOwnedSessionForUpdate(UUID sessionId, String username) {
+        GameSession session = findSessionForUpdate(sessionId);
+        if (session.getUser() == null || !session.getUser().getUsername().equalsIgnoreCase(username)) {
+            throw new ForbiddenOperationException("You do not have access to this game session");
+        }
+        return session;
     }
 
     private GameSession findSessionForUpdate(UUID sessionId) {

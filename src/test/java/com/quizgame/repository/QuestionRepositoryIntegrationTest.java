@@ -10,6 +10,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -44,6 +45,7 @@ class QuestionRepositoryIntegrationTest {
     private MockMvc mockMvc;
 
     @Test
+    @WithMockUser(username = "tester", roles = "PLAYER")
     void seededQuestionsSatisfyAllModeCountsAndDataRules() throws Exception {
         assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.FILL_BLANK)).isEqualTo(10);
         assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.WORD_ARRANGEMENT)).isEqualTo(10);

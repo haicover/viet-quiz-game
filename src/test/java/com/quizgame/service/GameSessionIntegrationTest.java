@@ -3,16 +3,22 @@ package com.quizgame.service;
 import com.quizgame.dto.SessionStateResponse;
 import com.quizgame.entity.QuestionInstanceStatus;
 import com.quizgame.entity.QuestionType;
+import com.quizgame.entity.UserAccount;
+import com.quizgame.entity.UserRole;
 import com.quizgame.exception.GameRuleException;
 import com.quizgame.repository.QuestionInstanceRepository;
+import com.quizgame.repository.UserAccountRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -39,9 +45,30 @@ class GameSessionIntegrationTest {
     @Autowired
     private QuestionInstanceRepository instanceRepository;
 
+    @Autowired
+    private UserAccountRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    private static final String TEST_USER = "gameplay_tester";
+
+    @BeforeEach
+    void ensureTestUser() {
+        if (!userRepository.existsByUsernameIgnoreCase(TEST_USER)) {
+            userRepository.save(new UserAccount(
+                    TEST_USER,
+                    "Gameplay Tester",
+                    passwordEncoder.encode("SecretPass123!"),
+                    UserRole.PLAYER,
+                    Instant.now()
+            ));
+        }
+    }
+
     @Test
     void concurrentSubmissionsGradeOnceAndReturnIdempotentResult() throws Exception {
-        SessionStateResponse started = gameSessionService.startSession(QuestionType.MULTIPLE_CHOICE);
+        SessionStateResponse started = gameSessionService.startSession(QuestionType.MULTIPLE_CHOICE, TEST_USER);
         UUID sessionId = started.gameSessionId();
         UUID instanceId = started.currentQuestion().questionInstanceId();
 
@@ -59,7 +86,7 @@ class GameSessionIntegrationTest {
             tasks.add(() -> {
                 ready.countDown();
                 startGate.await();
-                return gameSessionService.submitAnswer(sessionId, instanceId, "A");
+                return gameSessionService.submitAnswer(sessionId, instanceId, "A", TEST_USER);
             });
         }
 
@@ -77,7 +104,7 @@ class GameSessionIntegrationTest {
         }
         pool.shutdown();
 
-        SessionStateResponse finalState = gameSessionService.getSessionState(sessionId);
+        SessionStateResponse finalState = gameSessionService.getSessionState(sessionId, TEST_USER);
         assertThat(finalState.answeredCount()).isEqualTo(1);
         assertThat(finalState.currentQuestion().status()).isEqualTo(QuestionInstanceStatus.ANSWERED);
         assertThat(finalState.currentQuestion().correctAnswer()).isNotBlank();
@@ -91,7 +118,7 @@ class GameSessionIntegrationTest {
 
     @Test
     void imageGuessWaitsForConfirmationAndAllowsAtMostTwoReplacements() {
-        SessionStateResponse state = gameSessionService.startSession(QuestionType.IMAGE_GUESS);
+        SessionStateResponse state = gameSessionService.startSession(QuestionType.IMAGE_GUESS, TEST_USER);
         UUID sessionId = state.gameSessionId();
 
         assertThat(state.currentQuestion().status()).isEqualTo(QuestionInstanceStatus.WAITING);
@@ -99,7 +126,7 @@ class GameSessionIntegrationTest {
         assertThat(state.currentQuestion().deadline()).isNull();
 
         UUID firstId = state.currentQuestion().questionInstanceId();
-        state = gameSessionService.reportImageFailed(sessionId, firstId);
+        state = gameSessionService.reportImageFailed(sessionId, firstId, TEST_USER);
         assertThat(state.imageReplacementsUsed()).isEqualTo(1);
         assertThat(state.currentQuestion().status()).isEqualTo(QuestionInstanceStatus.WAITING);
         assertThat(state.currentQuestion().questionInstanceId()).isNotEqualTo(firstId);
@@ -107,22 +134,23 @@ class GameSessionIntegrationTest {
                 .isEqualTo(QuestionInstanceStatus.CANCELLED);
 
         UUID secondId = state.currentQuestion().questionInstanceId();
-        state = gameSessionService.reportImageFailed(sessionId, secondId);
+        state = gameSessionService.reportImageFailed(sessionId, secondId, TEST_USER);
         assertThat(state.imageReplacementsUsed()).isEqualTo(2);
         assertThat(state.currentQuestion().status()).isEqualTo(QuestionInstanceStatus.WAITING);
 
         UUID thirdId = state.currentQuestion().questionInstanceId();
-        state = gameSessionService.reportImageFailed(sessionId, thirdId);
+        state = gameSessionService.reportImageFailed(sessionId, thirdId, TEST_USER);
         assertThat(state.imageReplacementsUsed()).isEqualTo(2);
         assertThat(state.currentQuestion().status()).isEqualTo(QuestionInstanceStatus.EXPIRED);
         assertThat(state.currentQuestion().scoreAwarded()).isZero();
         assertThat(state.answeredCount()).isEqualTo(1);
 
-        SessionStateResponse next = gameSessionService.nextQuestion(sessionId);
+        SessionStateResponse next = gameSessionService.nextQuestion(sessionId, TEST_USER);
         assertThat(next.currentQuestion().status()).isEqualTo(QuestionInstanceStatus.WAITING);
         SessionStateResponse ready = gameSessionService.confirmImageReady(
                 sessionId,
-                next.currentQuestion().questionInstanceId()
+                next.currentQuestion().questionInstanceId(),
+                TEST_USER
         );
         assertThat(ready.currentQuestion().status()).isEqualTo(QuestionInstanceStatus.ACTIVE);
         assertThat(ready.currentQuestion().deadline()).isNotNull();
@@ -130,11 +158,11 @@ class GameSessionIntegrationTest {
 
     @Test
     void preventsSkippingActiveQuestionAndDoesNotLeakWordArrangementAnswer() {
-        SessionStateResponse state = gameSessionService.startSession(QuestionType.WORD_ARRANGEMENT);
+        SessionStateResponse state = gameSessionService.startSession(QuestionType.WORD_ARRANGEMENT, TEST_USER);
         assertThat(state.currentQuestion().scrambledText()).isNotBlank();
         assertThat(state.currentQuestion().correctAnswer()).isNull();
 
-        assertThatThrownBy(() -> gameSessionService.nextQuestion(state.gameSessionId()))
+        assertThatThrownBy(() -> gameSessionService.nextQuestion(state.gameSessionId(), TEST_USER))
                 .isInstanceOf(GameRuleException.class);
     }
 }
