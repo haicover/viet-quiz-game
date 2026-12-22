@@ -44,7 +44,13 @@ public class GameSessionController {
             @Valid @RequestBody StartSessionRequest request,
             Authentication authentication
     ) {
-        return ResponseEntity.ok(gameSessionService.startSession(request.mode(), authentication.getName()));
+        return ResponseEntity.ok(
+                gameSessionService.startSession(
+                        request.mode(),
+                        request.effectiveDifficultyMode(),
+                        authentication.getName()
+                )
+        );
     }
 
     @GetMapping("/{sessionId}")

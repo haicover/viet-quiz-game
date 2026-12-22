@@ -1,5 +1,6 @@
 package com.quizgame.service;
 
+import com.quizgame.entity.Difficulty;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -7,7 +8,8 @@ import java.time.Instant;
 
 /**
  * Computes integer question scores on the server:
- * Correct = 100 + floor(100 * remainingMs / totalMs), Wrong/Expired = 0.
+ * Base = 100 + floor(100 * remainingMs / totalMs), scaled by difficulty (EASY x1.0, MEDIUM x1.2, HARD x1.5).
+ * Wrong or expired = 0.
  */
 @Component
 public class ScoringService {
@@ -24,12 +26,35 @@ public class ScoringService {
     }
 
     public long calculateScore(boolean correct, Instant receivedAt, Instant deadline, long totalMs) {
+        return calculateScore(correct, receivedAt, deadline, totalMs, Difficulty.EASY);
+    }
+
+    public long calculateScore(
+            boolean correct,
+            Instant receivedAt,
+            Instant deadline,
+            long totalMs,
+            Difficulty difficulty
+    ) {
         if (!correct || totalMs <= 0 || !isWithinAcceptedWindow(receivedAt, deadline)) {
             return 0L;
         }
         long remainingMs = Math.max(0L, Duration.between(receivedAt, deadline).toMillis());
         long boundedRemainingMs = Math.min(remainingMs, totalMs);
         long bonus = (MAX_BONUS * boundedRemainingMs) / totalMs;
-        return BASE_SCORE + bonus;
+        long rawScore = BASE_SCORE + bonus;
+        int multiplierPercent = difficultyMultiplierPercent(difficulty);
+        return (rawScore * multiplierPercent) / 100L;
+    }
+
+    public static int difficultyMultiplierPercent(Difficulty difficulty) {
+        if (difficulty == null) {
+            return 100;
+        }
+        return switch (difficulty) {
+            case EASY -> 100;
+            case MEDIUM -> 120;
+            case HARD -> 150;
+        };
     }
 }

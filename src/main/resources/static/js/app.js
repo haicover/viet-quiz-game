@@ -6,6 +6,20 @@
         MULTIPLE_CHOICE: "Đố mẹo 4 lựa chọn"
     };
 
+    const DIFF_LABELS = {
+        EASY: "Dễ (x1.0)",
+        MEDIUM: "Trung bình (x1.2)",
+        HARD: "Khó (x1.5)"
+    };
+
+    const DIFF_MODE_LABELS = {
+        ALL: "Hỗn hợp",
+        EASY: "Dễ",
+        MEDIUM: "Trung bình",
+        HARD: "Khó",
+        TOWER: "Leo tháp"
+    };
+
     const els = {
         healthBadge: document.getElementById("healthBadge"),
         userBadge: document.getElementById("userBadge"),
@@ -31,6 +45,8 @@
         adminQuestionsBody: document.getElementById("adminQuestionsBody"),
         auditLogList: document.getElementById("auditLogList"),
         modeGrid: document.getElementById("modeGrid"),
+        difficultyBar: document.getElementById("difficultyBar"),
+        questionDiffBadge: document.getElementById("questionDiffBadge"),
         hudMode: document.getElementById("hudMode"),
         hudProgress: document.getElementById("hudProgress"),
         hudScore: document.getElementById("hudScore"),
@@ -63,6 +79,7 @@
 
     let currentUser = null;
     let currentState = null;
+    let selectedDifficultyMode = "ALL";
     let clockOffsetMs = 0;
     let timerInterval = null;
     let isSubmitting = false;
@@ -180,7 +197,9 @@
         }
 
         switchView("game");
-        els.hudMode.textContent = MODE_LABELS[state.mode] || state.mode;
+        const modeText = MODE_LABELS[state.mode] || state.mode;
+        const diffModeText = DIFF_MODE_LABELS[state.difficultyMode] || "";
+        els.hudMode.textContent = diffModeText ? `${modeText} (${diffModeText})` : modeText;
         els.hudProgress.textContent = `${Math.min(state.answeredCount + (state.currentQuestion && (state.currentQuestion.status === "ACTIVE" || state.currentQuestion.status === "WAITING") ? 1 : 0), state.totalQuestions)} / ${state.totalQuestions}`;
         els.hudScore.textContent = String(state.totalScore);
 
@@ -190,6 +209,7 @@
             return;
         }
 
+        els.questionDiffBadge.textContent = DIFF_LABELS[q.difficulty] || q.difficulty || "";
         els.questionPrompt.textContent = `Câu ${q.sequenceNo}: ${q.prompt}`;
         els.scrambleBox.classList.add("hidden");
         els.imageBox.classList.add("hidden");
@@ -316,7 +336,7 @@
         try {
             const state = await apiFetch("/api/sessions", {
                 method: "POST",
-                body: JSON.stringify({ mode })
+                body: JSON.stringify({ mode, difficultyMode: selectedDifficultyMode })
             });
             els.answerInput.value = "";
             renderState(state);
@@ -404,6 +424,14 @@
     els.backLobbyBtn.addEventListener("click", () => {
         currentState = null;
         switchView("lobby");
+    });
+
+    els.difficultyBar.querySelectorAll(".diff-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            selectedDifficultyMode = btn.dataset.diff || "ALL";
+            els.difficultyBar.querySelectorAll(".diff-pill").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+        });
     });
 
     els.modeGrid.querySelectorAll(".mode-card").forEach((btn) => {

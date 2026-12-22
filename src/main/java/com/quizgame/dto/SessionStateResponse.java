@@ -1,5 +1,6 @@
 package com.quizgame.dto;
 
+import com.quizgame.entity.DifficultyMode;
 import com.quizgame.entity.QuestionType;
 import com.quizgame.entity.SessionStatus;
 
@@ -9,6 +10,7 @@ import java.util.UUID;
 public record SessionStateResponse(
         UUID gameSessionId,
         QuestionType mode,
+        DifficultyMode difficultyMode,
         SessionStatus status,
         int totalQuestions,
         int answeredCount,

@@ -29,6 +29,10 @@ public class GameSession {
     private QuestionType mode;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "difficulty_mode", nullable = false, length = 16)
+    private DifficultyMode difficultyMode;
+
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private SessionStatus status;
 
@@ -56,10 +60,18 @@ public class GameSession {
     protected GameSession() {
     }
 
-    public GameSession(UUID id, UserAccount user, QuestionType mode, int totalQuestions, Instant now) {
+    public GameSession(
+            UUID id,
+            UserAccount user,
+            QuestionType mode,
+            DifficultyMode difficultyMode,
+            int totalQuestions,
+            Instant now
+    ) {
         this.id = id;
         this.user = user;
         this.mode = mode;
+        this.difficultyMode = difficultyMode == null ? DifficultyMode.ALL : difficultyMode;
         this.status = SessionStatus.IN_PROGRESS;
         this.totalQuestions = totalQuestions;
         this.answeredCount = 0;
@@ -67,6 +79,10 @@ public class GameSession {
         this.imageReplacementsUsed = 0;
         this.createdAt = now;
         this.updatedAt = now;
+    }
+
+    public DifficultyMode getDifficultyMode() {
+        return difficultyMode;
     }
 
     public UserAccount getUser() {

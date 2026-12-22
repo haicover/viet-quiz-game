@@ -545,6 +545,43 @@ body {
     color: var(--muted);
 }
 
+.difficulty-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+}
+
+.difficulty-label {
+    font-size: 0.88rem;
+    color: var(--muted);
+    margin-right: 4px;
+}
+
+.diff-pill {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-elevated);
+    color: var(--text);
+    font-size: 0.84rem;
+    cursor: pointer;
+}
+
+.diff-pill.active {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: var(--primary);
+    color: var(--primary);
+    font-weight: 600;
+}
+
+.question-meta {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
 .csv-form {
     display: flex;
     flex-wrap: wrap;

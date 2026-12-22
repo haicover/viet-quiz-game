@@ -1,5 +1,6 @@
 package com.quizgame.service;
 
+import com.quizgame.entity.Difficulty;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -39,5 +40,16 @@ class ScoringServiceTest {
         Instant deadline = start.plusSeconds(15);
 
         assertThat(scoringService.calculateScore(false, start, deadline, 15_000L)).isEqualTo(0L);
+    }
+
+    @Test
+    void scalesScoreByDifficultyMultiplier() {
+        Instant start = Instant.parse("2026-01-01T00:00:00Z");
+        Instant deadline = start.plusSeconds(30);
+        long totalMs = 30_000L;
+
+        assertThat(scoringService.calculateScore(true, start, deadline, totalMs, Difficulty.EASY)).isEqualTo(200L);
+        assertThat(scoringService.calculateScore(true, start, deadline, totalMs, Difficulty.MEDIUM)).isEqualTo(240L);
+        assertThat(scoringService.calculateScore(true, start, deadline, totalMs, Difficulty.HARD)).isEqualTo(300L);
     }
 }

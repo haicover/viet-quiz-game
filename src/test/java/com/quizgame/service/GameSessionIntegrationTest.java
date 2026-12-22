@@ -1,6 +1,8 @@
 package com.quizgame.service;
 
 import com.quizgame.dto.SessionStateResponse;
+import com.quizgame.entity.Difficulty;
+import com.quizgame.entity.DifficultyMode;
 import com.quizgame.entity.QuestionInstanceStatus;
 import com.quizgame.entity.QuestionType;
 import com.quizgame.entity.UserAccount;
@@ -164,5 +166,32 @@ class GameSessionIntegrationTest {
 
         assertThatThrownBy(() -> gameSessionService.nextQuestion(state.gameSessionId(), TEST_USER))
                 .isInstanceOf(GameRuleException.class);
+    }
+
+    @Test
+    void towerModeProgressesFromEasyToMediumToHard() {
+        SessionStateResponse state = gameSessionService.startSession(
+                QuestionType.WORD_ARRANGEMENT,
+                DifficultyMode.TOWER,
+                TEST_USER
+        );
+        assertThat(state.difficultyMode()).isEqualTo(DifficultyMode.TOWER);
+        assertThat(state.currentQuestion().difficulty()).isEqualTo(Difficulty.EASY);
+
+        for (int seq = 1; seq <= 10; seq++) {
+            Difficulty expected = seq <= 3 ? Difficulty.EASY : (seq <= 7 ? Difficulty.MEDIUM : Difficulty.HARD);
+            assertThat(state.currentQuestion().sequenceNo()).isEqualTo(seq);
+            assertThat(state.currentQuestion().difficulty()).isEqualTo(expected);
+
+            state = gameSessionService.submitAnswer(
+                    state.gameSessionId(),
+                    state.currentQuestion().questionInstanceId(),
+                    "wrong",
+                    TEST_USER
+            );
+            if (seq < 10) {
+                state = gameSessionService.nextQuestion(state.gameSessionId(), TEST_USER);
+            }
+        }
     }
 }

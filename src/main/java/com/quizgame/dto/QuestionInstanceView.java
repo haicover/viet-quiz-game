@@ -1,5 +1,6 @@
 package com.quizgame.dto;
 
+import com.quizgame.entity.Difficulty;
 import com.quizgame.entity.QuestionInstanceStatus;
 import com.quizgame.entity.QuestionType;
 
@@ -15,6 +16,7 @@ public record QuestionInstanceView(
         UUID questionInstanceId,
         int sequenceNo,
         QuestionType type,
+        Difficulty difficulty,
         QuestionInstanceStatus status,
         String prompt,
         String scrambledText,

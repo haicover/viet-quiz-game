@@ -3,6 +3,8 @@ package com.quizgame.service;
 import com.quizgame.dto.QuestionChoiceView;
 import com.quizgame.dto.QuestionInstanceView;
 import com.quizgame.dto.SessionStateResponse;
+import com.quizgame.entity.Difficulty;
+import com.quizgame.entity.DifficultyMode;
 import com.quizgame.entity.GameSession;
 import com.quizgame.entity.Question;
 import com.quizgame.entity.QuestionAlternative;
@@ -86,6 +88,11 @@ public class GameSessionService {
 
     @Transactional
     public SessionStateResponse startSession(QuestionType mode, String username) {
+        return startSession(mode, DifficultyMode.ALL, username);
+    }
+
+    @Transactional
+    public SessionStateResponse startSession(QuestionType mode, DifficultyMode difficultyMode, String username) {
         UserAccount user = userRepository.findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User account not found"));
 
@@ -95,7 +102,14 @@ public class GameSessionService {
         }
 
         Instant now = Instant.now(clock);
-        GameSession session = new GameSession(UUID.randomUUID(), user, mode, QUESTIONS_PER_SESSION, now);
+        GameSession session = new GameSession(
+                UUID.randomUUID(),
+                user,
+                mode,
+                difficultyMode == null ? DifficultyMode.ALL : difficultyMode,
+                QUESTIONS_PER_SESSION,
+                now
+        );
         sessionRepository.save(session);
 
         QuestionInstance first = issueNextQuestionInternal(session, 1, now);
@@ -218,7 +232,13 @@ public class GameSessionService {
         Question question = qi.getQuestion();
         boolean correct = isAnswerCorrect(question, rawAnswer);
         long totalMs = question.getType().getDurationSeconds() * 1000L;
-        long scoreAwarded = scoringService.calculateScore(correct, receivedAt, qi.getDeadline(), totalMs);
+        long scoreAwarded = scoringService.calculateScore(
+                correct,
+                receivedAt,
+                qi.getDeadline(),
+                totalMs,
+                question.getDifficulty()
+        );
         String storedAnswer = rawAnswer == null ? "" : rawAnswer.trim();
 
         int updated = instanceRepository.finishActiveInstance(
@@ -312,7 +332,7 @@ public class GameSessionService {
     private QuestionInstance handleImageFailureOrTimeout(GameSession session, QuestionInstance qi, Instant now) {
         UUID sessionId = session.getId();
         if (session.getImageReplacementsUsed() < MAX_IMAGE_REPLACEMENTS) {
-            Question replacementQuestion = pickUnusedQuestionOrNull(session);
+            Question replacementQuestion = pickUnusedQuestionOrNull(session, qi.getSequenceNo());
             if (replacementQuestion != null) {
                 int closed = instanceRepository.closeWaitingInstance(qi.getId(), QuestionInstanceStatus.CANCELLED);
                 if (closed == 1) {
@@ -341,7 +361,7 @@ public class GameSessionService {
     }
 
     private QuestionInstance issueNextQuestionInternal(GameSession session, int sequenceNo, Instant now) {
-        Question selected = pickUnusedQuestionOrNull(session);
+        Question selected = pickUnusedQuestionOrNull(session, sequenceNo);
         if (selected == null) {
             throw new GameRuleException("No unused active questions available for mode " + session.getMode());
         }
@@ -374,16 +394,26 @@ public class GameSessionService {
         return instanceRepository.save(active);
     }
 
-    private Question pickUnusedQuestionOrNull(GameSession session) {
+    private Question pickUnusedQuestionOrNull(GameSession session, int sequenceNo) {
         Set<Long> usedIds = new HashSet<>(instanceRepository.findUsedQuestionIdsBySessionId(session.getId()));
-        List<Question> candidates = questionRepository.findByTypeAndActiveTrueOrderByCodeAsc(session.getMode())
+        List<Question> unused = questionRepository.findByTypeAndActiveTrueOrderByCodeAsc(session.getMode())
                 .stream()
                 .filter(q -> !usedIds.contains(q.getId()))
                 .toList();
-        if (candidates.isEmpty()) {
+        if (unused.isEmpty()) {
             return null;
         }
-        return candidates.get(random.nextInt(candidates.size()));
+
+        Difficulty targetDifficulty = session.getDifficultyMode().targetDifficultyForSequence(sequenceNo);
+        if (targetDifficulty != null) {
+            List<Question> matching = unused.stream()
+                    .filter(q -> q.getDifficulty() == targetDifficulty)
+                    .toList();
+            if (!matching.isEmpty()) {
+                return matching.get(random.nextInt(matching.size()));
+            }
+        }
+        return unused.get(random.nextInt(unused.size()));
     }
 
     private boolean isAnswerCorrect(Question question, String rawAnswer) {
@@ -433,6 +463,7 @@ public class GameSessionService {
         return new SessionStateResponse(
                 session.getId(),
                 session.getMode(),
+                session.getDifficultyMode(),
                 session.getStatus(),
                 session.getTotalQuestions(),
                 session.getAnsweredCount(),
@@ -459,6 +490,7 @@ public class GameSessionService {
                 qi.getId(),
                 qi.getSequenceNo(),
                 q.getType(),
+                q.getDifficulty(),
                 qi.getStatus(),
                 q.getContent(),
                 qi.getScrambledText(),
