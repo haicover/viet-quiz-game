@@ -3,6 +3,7 @@ package com.quizgame.service;
 import com.quizgame.dto.SessionStateResponse;
 import com.quizgame.entity.Difficulty;
 import com.quizgame.entity.DifficultyMode;
+import com.quizgame.entity.LifelineType;
 import com.quizgame.entity.QuestionInstanceStatus;
 import com.quizgame.entity.QuestionType;
 import com.quizgame.entity.UserAccount;
@@ -193,5 +194,63 @@ class GameSessionIntegrationTest {
                 state = gameSessionService.nextQuestion(state.gameSessionId(), TEST_USER);
             }
         }
+    }
+
+    @Test
+    void lifelinesEnforceLimitsAndSupportHintFiftyFiftyExtraTimeAndSkip() {
+        // 1. WORD_ARRANGEMENT: HINT masks compound word, second lifeline on same question fails
+        SessionStateResponse wa = gameSessionService.startSession(QuestionType.WORD_ARRANGEMENT, TEST_USER);
+        UUID waSession = wa.gameSessionId();
+        UUID waQ1 = wa.currentQuestion().questionInstanceId();
+
+        wa = gameSessionService.useLifeline(waSession, waQ1, LifelineType.HINT, TEST_USER);
+        assertThat(wa.lifelinesUsed()).isEqualTo(1);
+        assertThat(wa.currentQuestion().hintDisplay()).startsWith("Gợi ý chữ:");
+
+        assertThatThrownBy(() -> gameSessionService.useLifeline(waSession, waQ1, LifelineType.EXTRA_TIME, TEST_USER))
+                .isInstanceOf(GameRuleException.class);
+
+        // Submit Q1, move to Q2, use SKIP_QUESTION (2nd lifeline), then Q3 cannot use 3rd lifeline
+        wa = gameSessionService.submitAnswer(waSession, waQ1, "wrong", TEST_USER);
+        wa = gameSessionService.nextQuestion(waSession, TEST_USER);
+        UUID waQ2 = wa.currentQuestion().questionInstanceId();
+        wa = gameSessionService.useLifeline(waSession, waQ2, LifelineType.SKIP_QUESTION, TEST_USER);
+        assertThat(wa.lifelinesUsed()).isEqualTo(2);
+        assertThat(wa.skipUsed()).isTrue();
+        assertThat(wa.currentQuestion().questionInstanceId()).isNotEqualTo(waQ2);
+        assertThat(instanceRepository.findById(waQ2).orElseThrow().getStatus())
+                .isEqualTo(QuestionInstanceStatus.CANCELLED);
+
+        UUID waQ2Replacement = wa.currentQuestion().questionInstanceId();
+        assertThatThrownBy(() -> gameSessionService.useLifeline(waSession, waQ2Replacement, LifelineType.EXTRA_TIME, TEST_USER))
+                .isInstanceOf(GameRuleException.class);
+
+        // 2. FILL_BLANK: single-word practical hint + letter count
+        SessionStateResponse fb = gameSessionService.startSession(QuestionType.FILL_BLANK, TEST_USER);
+        fb = gameSessionService.useLifeline(
+                fb.gameSessionId(),
+                fb.currentQuestion().questionInstanceId(),
+                LifelineType.HINT,
+                TEST_USER
+        );
+        assertThat(fb.currentQuestion().hintDisplay()).contains("chữ cái)");
+
+        // 3. MULTIPLE_CHOICE: 50:50 eliminates 2 wrong choices; AUDIENCE_POLL sums to 100%
+        SessionStateResponse mc = gameSessionService.startSession(QuestionType.MULTIPLE_CHOICE, TEST_USER);
+        UUID mcSession = mc.gameSessionId();
+        UUID mcQ1 = mc.currentQuestion().questionInstanceId();
+        mc = gameSessionService.useLifeline(mcSession, mcQ1, LifelineType.FIFTY_FIFTY, TEST_USER);
+        assertThat(mc.currentQuestion().eliminatedChoices()).hasSize(2);
+
+        mc = gameSessionService.submitAnswer(mcSession, mcQ1, "A", TEST_USER);
+        mc = gameSessionService.nextQuestion(mcSession, TEST_USER);
+        mc = gameSessionService.useLifeline(
+                mcSession,
+                mc.currentQuestion().questionInstanceId(),
+                LifelineType.AUDIENCE_POLL,
+                TEST_USER
+        );
+        assertThat(mc.currentQuestion().audiencePoll().values().stream().mapToInt(Integer::intValue).sum())
+                .isEqualTo(100);
     }
 }

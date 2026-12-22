@@ -116,8 +116,20 @@
             <div class="question-stage">
                 <div class="question-meta">
                     <span id="questionDiffBadge" class="status-pill"></span>
+                    <span id="lifelineBadge" class="status-pill">Trợ giúp: 2 / 2</span>
                 </div>
                 <p id="questionPrompt" class="question-prompt"></p>
+
+                <div id="lifelineBar" class="lifeline-bar">
+                    <button id="btnHint" type="button" class="btn btn-ghost btn-sm hidden">Gợi ý (70% điểm)</button>
+                    <button id="btnFifty" type="button" class="btn btn-ghost btn-sm hidden">50:50 (70% điểm)</button>
+                    <button id="btnPoll" type="button" class="btn btn-ghost btn-sm hidden">Hỏi khán giả (70% điểm)</button>
+                    <button id="btnExtraTime" type="button" class="btn btn-ghost btn-sm">+10 giây (70% điểm)</button>
+                    <button id="btnSkipQuestion" type="button" class="btn btn-ghost btn-sm">Đổi câu (1 lần/lượt)</button>
+                </div>
+
+                <div id="hintBox" class="hint-box hidden"></div>
+                <div id="pollBox" class="poll-box hidden"></div>
 
                 <!-- WORD_ARRANGEMENT scrambled letters -->
                 <div id="scrambleBox" class="scramble-box hidden">

@@ -3,6 +3,7 @@ package com.quizgame.controller;
 import com.quizgame.dto.SessionStateResponse;
 import com.quizgame.dto.StartSessionRequest;
 import com.quizgame.dto.SubmitAnswerRequest;
+import com.quizgame.dto.UseLifelineRequest;
 import com.quizgame.service.GameSessionService;
 import com.quizgame.service.RateLimiterService;
 import jakarta.validation.Valid;
@@ -101,6 +102,18 @@ public class GameSessionController {
         rateLimiterService.checkLimit("submit:" + authentication.getName(), SUBMIT_MAX_ATTEMPTS, SUBMIT_WINDOW);
         return ResponseEntity.ok(
                 gameSessionService.submitAnswer(sessionId, instanceId, request.answer(), authentication.getName())
+        );
+    }
+
+    @PostMapping("/{sessionId}/questions/{instanceId}/lifeline")
+    public ResponseEntity<SessionStateResponse> useLifeline(
+            @PathVariable UUID sessionId,
+            @PathVariable UUID instanceId,
+            @Valid @RequestBody UseLifelineRequest request,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(
+                gameSessionService.useLifeline(sessionId, instanceId, request.type(), authentication.getName())
         );
     }
 

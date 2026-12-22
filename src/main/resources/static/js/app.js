@@ -47,6 +47,14 @@
         modeGrid: document.getElementById("modeGrid"),
         difficultyBar: document.getElementById("difficultyBar"),
         questionDiffBadge: document.getElementById("questionDiffBadge"),
+        lifelineBadge: document.getElementById("lifelineBadge"),
+        btnHint: document.getElementById("btnHint"),
+        btnFifty: document.getElementById("btnFifty"),
+        btnPoll: document.getElementById("btnPoll"),
+        btnExtraTime: document.getElementById("btnExtraTime"),
+        btnSkipQuestion: document.getElementById("btnSkipQuestion"),
+        hintBox: document.getElementById("hintBox"),
+        pollBox: document.getElementById("pollBox"),
         hudMode: document.getElementById("hudMode"),
         hudProgress: document.getElementById("hudProgress"),
         hudScore: document.getElementById("hudScore"),
@@ -210,6 +218,8 @@
         }
 
         els.questionDiffBadge.textContent = DIFF_LABELS[q.difficulty] || q.difficulty || "";
+        const remainingLifelines = Math.max(0, (state.maxLifelines || 2) - (state.lifelinesUsed || 0));
+        els.lifelineBadge.textContent = `Trợ giúp: ${remainingLifelines} / ${state.maxLifelines || 2}`;
         els.questionPrompt.textContent = `Câu ${q.sequenceNo}: ${q.prompt}`;
         els.scrambleBox.classList.add("hidden");
         els.imageBox.classList.add("hidden");
@@ -217,6 +227,45 @@
         els.choicesGrid.classList.add("hidden");
         els.feedbackBox.classList.add("hidden");
         els.nextBtn.classList.add("hidden");
+        els.hintBox.classList.add("hidden");
+        els.pollBox.classList.add("hidden");
+
+        const canUseLifeline = q.status === "ACTIVE" && remainingLifelines > 0 && !q.lifelineUsed;
+        const isMc = q.type === "MULTIPLE_CHOICE";
+        els.btnHint.classList.toggle("hidden", isMc);
+        els.btnFifty.classList.toggle("hidden", !isMc);
+        els.btnPoll.classList.toggle("hidden", !isMc);
+        els.btnHint.disabled = !canUseLifeline;
+        els.btnFifty.disabled = !canUseLifeline;
+        els.btnPoll.disabled = !canUseLifeline;
+        els.btnExtraTime.disabled = !canUseLifeline;
+        els.btnSkipQuestion.disabled = !canUseLifeline || Boolean(state.skipUsed);
+
+        if (q.hintDisplay) {
+            els.hintBox.textContent = q.hintDisplay;
+            els.hintBox.classList.remove("hidden");
+        }
+
+        if (q.audiencePoll && Object.keys(q.audiencePoll).length > 0) {
+            els.pollBox.innerHTML = "";
+            for (const [label, pct] of Object.entries(q.audiencePoll)) {
+                const row = document.createElement("div");
+                row.className = "poll-row";
+                const lbl = document.createElement("strong");
+                lbl.textContent = label;
+                const track = document.createElement("div");
+                track.className = "poll-track";
+                const fill = document.createElement("div");
+                fill.className = "poll-fill";
+                fill.style.width = `${pct}%`;
+                track.appendChild(fill);
+                const val = document.createElement("span");
+                val.textContent = `${pct}%`;
+                row.append(lbl, track, val);
+                els.pollBox.appendChild(row);
+            }
+            els.pollBox.classList.remove("hidden");
+        }
 
         if (q.type === "WORD_ARRANGEMENT" && q.scrambledText) {
             els.scrambleBox.classList.remove("hidden");
@@ -228,15 +277,17 @@
         }
 
         const isOpen = q.status === "ACTIVE" || q.status === "WAITING";
+        const eliminatedSet = new Set(q.eliminatedChoices || []);
         if (q.type === "MULTIPLE_CHOICE") {
             els.choicesGrid.classList.remove("hidden");
             els.choicesGrid.innerHTML = "";
             for (const c of q.choices || []) {
                 const btn = document.createElement("button");
                 btn.type = "button";
-                btn.className = "choice-btn";
+                const isEliminated = eliminatedSet.has(c.label);
+                btn.className = isEliminated ? "choice-btn eliminated" : "choice-btn";
                 btn.textContent = `${c.label}. ${c.text}`;
-                btn.disabled = q.status !== "ACTIVE" || isSubmitting;
+                btn.disabled = q.status !== "ACTIVE" || isSubmitting || isEliminated;
                 btn.addEventListener("click", () => submitAnswer(c.label));
                 els.choicesGrid.appendChild(btn);
             }
@@ -425,6 +476,29 @@
         currentState = null;
         switchView("lobby");
     });
+
+    async function triggerLifeline(type) {
+        if (!currentState || !currentState.currentQuestion) return;
+        const q = currentState.currentQuestion;
+        try {
+            const updated = await apiFetch(
+                `/api/sessions/${currentState.gameSessionId}/questions/${q.questionInstanceId}/lifeline`,
+                {
+                    method: "POST",
+                    body: JSON.stringify({ type })
+                }
+            );
+            renderState(updated);
+        } catch (err) {
+            showToast(err.message);
+        }
+    }
+
+    els.btnHint.addEventListener("click", () => triggerLifeline("HINT"));
+    els.btnFifty.addEventListener("click", () => triggerLifeline("FIFTY_FIFTY"));
+    els.btnPoll.addEventListener("click", () => triggerLifeline("AUDIENCE_POLL"));
+    els.btnExtraTime.addEventListener("click", () => triggerLifeline("EXTRA_TIME"));
+    els.btnSkipQuestion.addEventListener("click", () => triggerLifeline("SKIP_QUESTION"));
 
     els.difficultyBar.querySelectorAll(".diff-pill").forEach((btn) => {
         btn.addEventListener("click", () => {

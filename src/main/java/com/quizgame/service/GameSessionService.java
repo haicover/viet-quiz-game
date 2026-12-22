@@ -6,6 +6,7 @@ import com.quizgame.dto.SessionStateResponse;
 import com.quizgame.entity.Difficulty;
 import com.quizgame.entity.DifficultyMode;
 import com.quizgame.entity.GameSession;
+import com.quizgame.entity.LifelineType;
 import com.quizgame.entity.Question;
 import com.quizgame.entity.QuestionAlternative;
 import com.quizgame.entity.QuestionInstance;
@@ -29,8 +30,10 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -43,7 +46,9 @@ public class GameSessionService {
 
     public static final int QUESTIONS_PER_SESSION = 10;
     public static final int MAX_IMAGE_REPLACEMENTS = 2;
+    public static final int MAX_LIFELINES_PER_SESSION = 2;
     public static final Duration IMAGE_CONFIRM_TIMEOUT = Duration.ofSeconds(10);
+    public static final Duration EXTRA_TIME_AMOUNT = Duration.ofSeconds(10);
 
     private static final List<QuestionInstanceStatus> OPEN_STATUSES = List.of(
             QuestionInstanceStatus.WAITING,
@@ -59,6 +64,7 @@ public class GameSessionService {
     private final AnswerNormalizer answerNormalizer;
     private final ScoringService scoringService;
     private final WordScrambler wordScrambler;
+    private final LifelineHintBuilder lifelineHintBuilder;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
@@ -72,6 +78,7 @@ public class GameSessionService {
             AnswerNormalizer answerNormalizer,
             ScoringService scoringService,
             WordScrambler wordScrambler,
+            LifelineHintBuilder lifelineHintBuilder,
             Clock clock
     ) {
         this.sessionRepository = sessionRepository;
@@ -83,6 +90,7 @@ public class GameSessionService {
         this.answerNormalizer = answerNormalizer;
         this.scoringService = scoringService;
         this.wordScrambler = wordScrambler;
+        this.lifelineHintBuilder = lifelineHintBuilder;
         this.clock = clock;
     }
 
@@ -237,7 +245,8 @@ public class GameSessionService {
                 receivedAt,
                 qi.getDeadline(),
                 totalMs,
-                question.getDifficulty()
+                question.getDifficulty(),
+                qi.getLifelineUsed() != null
         );
         String storedAnswer = rawAnswer == null ? "" : rawAnswer.trim();
 
@@ -257,6 +266,102 @@ public class GameSessionService {
 
         QuestionInstance refreshed = findInstanceInSession(sessionId, instanceId);
         return buildSessionState(session, refreshed, receivedAt);
+    }
+
+    @Transactional
+    public SessionStateResponse useLifeline(
+            UUID sessionId,
+            UUID instanceId,
+            LifelineType type,
+            String username
+    ) {
+        Instant now = Instant.now(clock);
+        GameSession session = findOwnedSessionForUpdate(sessionId, username);
+        QuestionInstance qi = findInstanceInSession(sessionId, instanceId);
+
+        if (session.getStatus() != SessionStatus.IN_PROGRESS) {
+            throw new GameRuleException("Session is already " + session.getStatus());
+        }
+        if (qi.getStatus() != QuestionInstanceStatus.ACTIVE) {
+            throw new GameRuleException("Lifelines can only be used on an ACTIVE question");
+        }
+        if (session.getLifelinesUsed() >= MAX_LIFELINES_PER_SESSION) {
+            throw new GameRuleException("Maximum lifelines per session reached (" + MAX_LIFELINES_PER_SESSION + ")");
+        }
+        if (qi.getLifelineUsed() != null) {
+            throw new GameRuleException("Only 1 lifeline is allowed per question");
+        }
+
+        Question q = qi.getQuestion();
+        if (type == LifelineType.SKIP_QUESTION) {
+            if (session.isSkipUsed()) {
+                throw new GameRuleException("Question skip lifeline can only be used once per session");
+            }
+            Question replacement = pickUnusedQuestionOrNull(session, qi.getSequenceNo());
+            if (replacement == null) {
+                throw new GameRuleException("No unused questions available to skip to");
+            }
+            int cancelled = instanceRepository.cancelActiveBySkip(qi.getId());
+            if (cancelled != 1) {
+                throw new GameRuleException("Unable to skip current question");
+            }
+            GameSession freshSession = findSessionForUpdate(sessionId);
+            freshSession.recordLifelineUsed(true, now);
+            QuestionInstance nextInstance = createQuestionInstanceForQuestion(
+                    freshSession,
+                    replacement,
+                    qi.getSequenceNo(),
+                    now
+            );
+            return buildSessionState(freshSession, nextInstance, now);
+        }
+
+        String hintDisplay = null;
+        String eliminatedChoices = null;
+        String audiencePoll = null;
+        Instant newDeadline = qi.getDeadline();
+
+        switch (type) {
+            case HINT -> {
+                if (q.getType() == QuestionType.MULTIPLE_CHOICE) {
+                    throw new GameRuleException("HINT is not applicable for MULTIPLE_CHOICE; use 50:50 or AUDIENCE_POLL");
+                }
+                hintDisplay = lifelineHintBuilder.buildHintDisplay(q);
+            }
+            case FIFTY_FIFTY -> {
+                if (q.getType() != QuestionType.MULTIPLE_CHOICE) {
+                    throw new GameRuleException("50:50 is only available for MULTIPLE_CHOICE questions");
+                }
+                eliminatedChoices = String.join(",", lifelineHintBuilder.pickTwoWrongLabels(q.getPrimaryAnswer()));
+            }
+            case AUDIENCE_POLL -> {
+                if (q.getType() != QuestionType.MULTIPLE_CHOICE) {
+                    throw new GameRuleException("AUDIENCE_POLL is only available for MULTIPLE_CHOICE questions");
+                }
+                audiencePoll = lifelineHintBuilder.serializePoll(
+                        lifelineHintBuilder.buildAudiencePoll(q.getPrimaryAnswer())
+                );
+            }
+            case EXTRA_TIME -> newDeadline = qi.getDeadline().plus(EXTRA_TIME_AMOUNT);
+            case SKIP_QUESTION -> throw new IllegalStateException("Handled above");
+        }
+
+        int updated = instanceRepository.applyLifelineToActive(
+                qi.getId(),
+                type,
+                hintDisplay,
+                eliminatedChoices,
+                audiencePoll,
+                newDeadline
+        );
+        if (updated != 1) {
+            throw new GameRuleException("Unable to apply lifeline to current question");
+        }
+
+        GameSession freshSession = findSessionForUpdate(sessionId);
+        freshSession.recordLifelineUsed(false, now);
+        QuestionInstance refreshed = findInstanceInSession(sessionId, instanceId);
+        return buildSessionState(freshSession, refreshed, now);
     }
 
     @Transactional
@@ -365,7 +470,15 @@ public class GameSessionService {
         if (selected == null) {
             throw new GameRuleException("No unused active questions available for mode " + session.getMode());
         }
+        return createQuestionInstanceForQuestion(session, selected, sequenceNo, now);
+    }
 
+    private QuestionInstance createQuestionInstanceForQuestion(
+            GameSession session,
+            Question selected,
+            int sequenceNo,
+            Instant now
+    ) {
         if (selected.getType() == QuestionType.IMAGE_GUESS) {
             QuestionInstance waiting = QuestionInstance.createWaitingForImage(
                     UUID.randomUUID(),
@@ -470,6 +583,9 @@ public class GameSessionService {
                 session.getTotalScore(),
                 session.getImageReplacementsUsed(),
                 MAX_IMAGE_REPLACEMENTS,
+                session.getLifelinesUsed(),
+                MAX_LIFELINES_PER_SESSION,
+                session.isSkipUsed(),
                 now,
                 questionView
         );
@@ -486,6 +602,14 @@ public class GameSessionService {
                 .toList()
                 : List.of();
 
+        List<String> eliminated = (qi.getEliminatedChoices() == null || qi.getEliminatedChoices().isBlank())
+                ? List.of()
+                : Arrays.stream(qi.getEliminatedChoices().split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        Map<String, Integer> poll = lifelineHintBuilder.parsePoll(qi.getAudiencePoll());
+
         return new QuestionInstanceView(
                 qi.getId(),
                 qi.getSequenceNo(),
@@ -501,6 +625,10 @@ public class GameSessionService {
                 qi.getStartedAt(),
                 qi.getDeadline(),
                 q.getType().getDurationSeconds(),
+                qi.getLifelineUsed(),
+                qi.getHintDisplay(),
+                eliminated,
+                poll,
                 finished ? qi.getIsCorrect() : null,
                 finished ? qi.getScoreAwarded() : null,
                 finished ? q.getPrimaryAnswer() : null,

@@ -36,6 +36,17 @@ public class ScoringService {
             long totalMs,
             Difficulty difficulty
     ) {
+        return calculateScore(correct, receivedAt, deadline, totalMs, difficulty, false);
+    }
+
+    public long calculateScore(
+            boolean correct,
+            Instant receivedAt,
+            Instant deadline,
+            long totalMs,
+            Difficulty difficulty,
+            boolean lifelineUsed
+    ) {
         if (!correct || totalMs <= 0 || !isWithinAcceptedWindow(receivedAt, deadline)) {
             return 0L;
         }
@@ -44,7 +55,8 @@ public class ScoringService {
         long bonus = (MAX_BONUS * boundedRemainingMs) / totalMs;
         long rawScore = BASE_SCORE + bonus;
         int multiplierPercent = difficultyMultiplierPercent(difficulty);
-        return (rawScore * multiplierPercent) / 100L;
+        long scaled = (rawScore * multiplierPercent) / 100L;
+        return lifelineUsed ? (scaled * 70L) / 100L : scaled;
     }
 
     public static int difficultyMultiplierPercent(Difficulty difficulty) {

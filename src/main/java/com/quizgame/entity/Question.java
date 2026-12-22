@@ -62,6 +62,9 @@ public class Question {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String explanation;
 
+    @Column(name = "hint_text")
+    private String hintText;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -152,6 +155,10 @@ public class Question {
 
     public String getExplanation() {
         return explanation;
+    }
+
+    public String getHintText() {
+        return hintText;
     }
 
     public Instant getCreatedAt() {

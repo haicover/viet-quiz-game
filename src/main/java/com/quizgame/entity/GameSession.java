@@ -48,6 +48,12 @@ public class GameSession {
     @Column(name = "image_replacements_used", nullable = false)
     private int imageReplacementsUsed;
 
+    @Column(name = "lifelines_used", nullable = false)
+    private int lifelinesUsed;
+
+    @Column(name = "skip_used", nullable = false)
+    private boolean skipUsed;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -77,6 +83,8 @@ public class GameSession {
         this.answeredCount = 0;
         this.totalScore = 0L;
         this.imageReplacementsUsed = 0;
+        this.lifelinesUsed = 0;
+        this.skipUsed = false;
         this.createdAt = now;
         this.updatedAt = now;
     }
@@ -117,6 +125,14 @@ public class GameSession {
         return imageReplacementsUsed;
     }
 
+    public int getLifelinesUsed() {
+        return lifelinesUsed;
+    }
+
+    public boolean isSkipUsed() {
+        return skipUsed;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
@@ -141,6 +157,14 @@ public class GameSession {
 
     public void incrementImageReplacements(Instant now) {
         this.imageReplacementsUsed += 1;
+        this.updatedAt = now;
+    }
+
+    public void recordLifelineUsed(boolean isSkip, Instant now) {
+        this.lifelinesUsed += 1;
+        if (isSkip) {
+            this.skipUsed = true;
+        }
         this.updatedAt = now;
     }
 

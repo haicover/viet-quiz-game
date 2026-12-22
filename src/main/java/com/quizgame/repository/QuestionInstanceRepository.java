@@ -80,4 +80,37 @@ public interface QuestionInstanceRepository extends JpaRepository<QuestionInstan
             @Param("id") UUID id,
             @Param("newStatus") QuestionInstanceStatus newStatus
     );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE QuestionInstance qi
+               SET qi.status = 'CANCELLED',
+                   qi.lifelineUsed = 'SKIP_QUESTION',
+                   qi.isCorrect = FALSE,
+                   qi.scoreAwarded = 0
+             WHERE qi.id = :id
+               AND qi.status = 'ACTIVE'
+            """)
+    int cancelActiveBySkip(@Param("id") UUID id);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE QuestionInstance qi
+               SET qi.lifelineUsed = :lifelineType,
+                   qi.hintDisplay = :hintDisplay,
+                   qi.eliminatedChoices = :eliminatedChoices,
+                   qi.audiencePoll = :audiencePoll,
+                   qi.deadline = :newDeadline
+             WHERE qi.id = :id
+               AND qi.status = 'ACTIVE'
+               AND qi.lifelineUsed IS NULL
+            """)
+    int applyLifelineToActive(
+            @Param("id") UUID id,
+            @Param("lifelineType") com.quizgame.entity.LifelineType lifelineType,
+            @Param("hintDisplay") String hintDisplay,
+            @Param("eliminatedChoices") String eliminatedChoices,
+            @Param("audiencePoll") String audiencePoll,
+            @Param("newDeadline") Instant newDeadline
+    );
 }

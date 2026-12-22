@@ -1,11 +1,13 @@
 package com.quizgame.dto;
 
 import com.quizgame.entity.Difficulty;
+import com.quizgame.entity.LifelineType;
 import com.quizgame.entity.QuestionInstanceStatus;
 import com.quizgame.entity.QuestionType;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -27,6 +29,10 @@ public record QuestionInstanceView(
         Instant startedAt,
         Instant deadline,
         int totalSeconds,
+        LifelineType lifelineUsed,
+        String hintDisplay,
+        List<String> eliminatedChoices,
+        Map<String, Integer> audiencePoll,
         Boolean correct,
         Long scoreAwarded,
         String correctAnswer,

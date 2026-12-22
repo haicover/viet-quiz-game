@@ -17,6 +17,9 @@ public record SessionStateResponse(
         long totalScore,
         int imageReplacementsUsed,
         int maxImageReplacements,
+        int lifelinesUsed,
+        int maxLifelines,
+        boolean skipUsed,
         Instant serverTimeUtc,
         QuestionInstanceView currentQuestion
 ) {

@@ -62,6 +62,19 @@ public class QuestionInstance {
     @Column(name = "score_awarded", nullable = false)
     private long scoreAwarded;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "lifeline_used", length = 32)
+    private LifelineType lifelineUsed;
+
+    @Column(name = "hint_display")
+    private String hintDisplay;
+
+    @Column(name = "eliminated_choices", length = 16)
+    private String eliminatedChoices;
+
+    @Column(name = "audience_poll", length = 64)
+    private String audiencePoll;
+
     protected QuestionInstance() {
     }
 
@@ -162,5 +175,21 @@ public class QuestionInstance {
 
     public long getScoreAwarded() {
         return scoreAwarded;
+    }
+
+    public LifelineType getLifelineUsed() {
+        return lifelineUsed;
+    }
+
+    public String getHintDisplay() {
+        return hintDisplay;
+    }
+
+    public String getEliminatedChoices() {
+        return eliminatedChoices;
+    }
+
+    public String getAudiencePoll() {
+        return audiencePoll;
     }
 }
