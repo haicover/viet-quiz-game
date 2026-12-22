@@ -32,6 +32,9 @@ public class GameSession {
     @Column(name = "difficulty_mode", nullable = false, length = 16)
     private DifficultyMode difficultyMode;
 
+    @Column(name = "target_level")
+    private Integer targetLevel;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private SessionStatus status;
@@ -71,6 +74,7 @@ public class GameSession {
             UserAccount user,
             QuestionType mode,
             DifficultyMode difficultyMode,
+            Integer targetLevel,
             int totalQuestions,
             Instant now
     ) {
@@ -78,6 +82,7 @@ public class GameSession {
         this.user = user;
         this.mode = mode;
         this.difficultyMode = difficultyMode == null ? DifficultyMode.ALL : difficultyMode;
+        this.targetLevel = targetLevel;
         this.status = SessionStatus.IN_PROGRESS;
         this.totalQuestions = totalQuestions;
         this.answeredCount = 0;
@@ -91,6 +96,10 @@ public class GameSession {
 
     public DifficultyMode getDifficultyMode() {
         return difficultyMode;
+    }
+
+    public Integer getTargetLevel() {
+        return targetLevel;
     }
 
     public UserAccount getUser() {

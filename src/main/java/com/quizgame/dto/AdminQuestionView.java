@@ -10,6 +10,7 @@ public record AdminQuestionView(
         QuestionType type,
         String content,
         Difficulty difficulty,
+        int level,
         boolean active,
         VerificationStatus verificationStatus,
         String sourceInfo

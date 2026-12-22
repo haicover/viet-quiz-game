@@ -67,6 +67,7 @@ public class ScoringService {
             case EASY -> 100;
             case MEDIUM -> 120;
             case HARD -> 150;
+            case SPECIAL -> 200;
         };
     }
 }

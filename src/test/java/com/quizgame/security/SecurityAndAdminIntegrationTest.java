@@ -121,12 +121,12 @@ class SecurityAndAdminIntegrationTest {
                 .anyMatch(a -> "DISABLE_QUESTION".equals(a.getAction()) && "FB_001".equals(a.getTargetId()))
                 .anyMatch(a -> "ENABLE_QUESTION".equals(a.getAction()) && "FB_001".equals(a.getTargetId()));
 
-        // 4b. Admin CSV import validates 4 choices and sourceInfo
+        // 4b. Admin CSV import validates 4 choices, sourceInfo, and supports 18-col level + hintText
         String csvContent = """
-                code,type,content,primaryAnswer,alternatives,choiceA,choiceB,choiceC,choiceD,difficulty,sourceInfo,imagePath,imageSource,imageLicense,explanation,active
-                FB_CSV_T1,FILL_BLANK,"Đất lành ____ đậu.",chim,"",,,,,"EASY","Kho tàng tục ngữ ca dao Việt Nam (dân gian)",,,,"Giải thích mẫu",true
-                MC_CSV_BAD,MULTIPLE_CHOICE,"Thiếu lựa chọn D",A,"","Một","Hai","Ba","","EASY","Biên soạn nội bộ",,,,"Thiếu lựa chọn",true
-                FB_CSV_NOSRC,FILL_BLANK,"Chưa có nguồn mà bật",test,"",,,,,"EASY","",,,,"Chưa nguồn",true
+                code,type,content,primaryAnswer,alternatives,choiceA,choiceB,choiceC,choiceD,difficulty,level,sourceInfo,imagePath,imageSource,imageLicense,hintText,explanation,active
+                FB_CSV_T1,FILL_BLANK,"Đất lành ____ đậu.",chim,"",,,,,"EASY",2,"Kho tàng tục ngữ ca dao Việt Nam (dân gian)",,,,"Loài vật có cánh","Giải thích mẫu",true
+                MC_CSV_BAD,MULTIPLE_CHOICE,"Thiếu lựa chọn D",A,"","Một","Hai","Ba","","EASY",1,"Biên soạn nội bộ",,,,,"Thiếu lựa chọn",true
+                FB_CSV_NOSRC,FILL_BLANK,"Chưa có nguồn mà bật",test,"",,,,,"EASY",1,"",,,,"","Chưa nguồn",true
                 """;
         MockMultipartFile csvFile = new MockMultipartFile(
                 "file",

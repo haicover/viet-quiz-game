@@ -49,6 +49,7 @@ public class GameSessionController {
                 gameSessionService.startSession(
                         request.mode(),
                         request.effectiveDifficultyMode(),
+                        request.targetLevel(),
                         authentication.getName()
                 )
         );

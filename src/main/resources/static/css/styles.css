@@ -559,7 +559,8 @@ body {
     margin-right: 4px;
 }
 
-.diff-pill {
+.diff-pill,
+.level-pill {
     padding: 6px 12px;
     border-radius: 999px;
     border: 1px solid var(--border);
@@ -569,7 +570,8 @@ body {
     cursor: pointer;
 }
 
-.diff-pill.active {
+.diff-pill.active,
+.level-pill.active {
     background: rgba(56, 189, 248, 0.2);
     border-color: var(--primary);
     color: var(--primary);

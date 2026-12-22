@@ -51,6 +51,7 @@ class ScoringServiceTest {
         assertThat(scoringService.calculateScore(true, start, deadline, totalMs, Difficulty.EASY)).isEqualTo(200L);
         assertThat(scoringService.calculateScore(true, start, deadline, totalMs, Difficulty.MEDIUM)).isEqualTo(240L);
         assertThat(scoringService.calculateScore(true, start, deadline, totalMs, Difficulty.HARD)).isEqualTo(300L);
+        assertThat(scoringService.calculateScore(true, start, deadline, totalMs, Difficulty.SPECIAL)).isEqualTo(400L);
         assertThat(scoringService.calculateScore(true, start, deadline, totalMs, Difficulty.EASY, true)).isEqualTo(140L);
         assertThat(scoringService.calculateScore(true, start, deadline, totalMs, Difficulty.HARD, true)).isEqualTo(210L);
     }

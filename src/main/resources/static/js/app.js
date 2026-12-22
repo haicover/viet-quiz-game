@@ -9,7 +9,8 @@
     const DIFF_LABELS = {
         EASY: "Dễ (x1.0)",
         MEDIUM: "Trung bình (x1.2)",
-        HARD: "Khó (x1.5)"
+        HARD: "Khó (x1.5)",
+        SPECIAL: "Đặc biệt (x2.0)"
     };
 
     const DIFF_MODE_LABELS = {
@@ -46,6 +47,7 @@
         auditLogList: document.getElementById("auditLogList"),
         modeGrid: document.getElementById("modeGrid"),
         difficultyBar: document.getElementById("difficultyBar"),
+        levelBar: document.getElementById("levelBar"),
         questionDiffBadge: document.getElementById("questionDiffBadge"),
         lifelineBadge: document.getElementById("lifelineBadge"),
         btnHint: document.getElementById("btnHint"),
@@ -88,6 +90,7 @@
     let currentUser = null;
     let currentState = null;
     let selectedDifficultyMode = "ALL";
+    let selectedTargetLevel = null;
     let clockOffsetMs = 0;
     let timerInterval = null;
     let isSubmitting = false;
@@ -217,7 +220,8 @@
             return;
         }
 
-        els.questionDiffBadge.textContent = DIFF_LABELS[q.difficulty] || q.difficulty || "";
+        const diffLabel = DIFF_LABELS[q.difficulty] || q.difficulty || "";
+        els.questionDiffBadge.textContent = q.level ? `${diffLabel} · Cấp ${q.level}` : diffLabel;
         const remainingLifelines = Math.max(0, (state.maxLifelines || 2) - (state.lifelinesUsed || 0));
         els.lifelineBadge.textContent = `Trợ giúp: ${remainingLifelines} / ${state.maxLifelines || 2}`;
         els.questionPrompt.textContent = `Câu ${q.sequenceNo}: ${q.prompt}`;
@@ -387,7 +391,11 @@
         try {
             const state = await apiFetch("/api/sessions", {
                 method: "POST",
-                body: JSON.stringify({ mode, difficultyMode: selectedDifficultyMode })
+                body: JSON.stringify({
+                    mode,
+                    difficultyMode: selectedDifficultyMode,
+                    targetLevel: selectedTargetLevel
+                })
             });
             els.answerInput.value = "";
             renderState(state);
@@ -505,6 +513,22 @@
             selectedDifficultyMode = btn.dataset.diff || "ALL";
             els.difficultyBar.querySelectorAll(".diff-pill").forEach((b) => b.classList.remove("active"));
             btn.classList.add("active");
+            const showLevel = selectedDifficultyMode === "EASY"
+                || selectedDifficultyMode === "MEDIUM"
+                || selectedDifficultyMode === "HARD";
+            els.levelBar.classList.toggle("hidden", !showLevel);
+            if (!showLevel) {
+                selectedTargetLevel = null;
+            }
+        });
+    });
+
+    els.levelBar.querySelectorAll(".level-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const raw = btn.dataset.level;
+            selectedTargetLevel = raw ? Number(raw) : null;
+            els.levelBar.querySelectorAll(".level-pill").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
         });
     });
 
@@ -530,6 +554,9 @@
 
                 const diffTd = document.createElement("td");
                 diffTd.textContent = q.difficulty;
+
+                const levelTd = document.createElement("td");
+                levelTd.textContent = String(q.level || 1);
 
                 const verifyTd = document.createElement("td");
                 verifyTd.textContent = q.verificationStatus === "VERIFIED" ? "Đã kiểm chứng" : "Cần kiểm chứng";
@@ -564,7 +591,7 @@
                 }
                 actionTd.appendChild(toggleBtn);
 
-                tr.append(codeTd, typeTd, contentTd, diffTd, verifyTd, statusTd, actionTd);
+                tr.append(codeTd, typeTd, contentTd, diffTd, levelTd, verifyTd, statusTd, actionTd);
                 els.adminQuestionsBody.appendChild(tr);
             }
         } catch (err) {

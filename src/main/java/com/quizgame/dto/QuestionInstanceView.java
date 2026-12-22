@@ -19,6 +19,7 @@ public record QuestionInstanceView(
         int sequenceNo,
         QuestionType type,
         Difficulty difficulty,
+        int level,
         QuestionInstanceStatus status,
         String prompt,
         String scrambledText,

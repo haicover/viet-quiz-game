@@ -25,8 +25,9 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Validates and imports questions from UTF-8 CSV files with strict rules for
- * 4-option multiple choice and mandatory source verification before activation.
+ * Validates and imports questions from UTF-8 CSV files (both 16-column legacy and
+ * 18-column level + hintText format) with strict rules for 4-option multiple choice
+ * and mandatory source verification before activation.
  */
 @Service
 public class QuestionImportService {
@@ -86,9 +87,12 @@ public class QuestionImportService {
             if (cols.size() == 1 && cols.get(0).isBlank()) {
                 continue;
             }
-            if (cols.size() < 16) {
+            if ("code".equalsIgnoreCase(cols.get(0).trim())) {
+                continue;
+            }
+            if (cols.size() != 16 && cols.size() != 18) {
                 skipped++;
-                errors.add("Line " + lineNo + ": expected 16 columns, found " + cols.size());
+                errors.add("Line " + lineNo + ": expected 16 or 18 columns, found " + cols.size());
                 continue;
             }
 
@@ -113,6 +117,7 @@ public class QuestionImportService {
     }
 
     private void importSingleRow(List<String> cols, Instant now) {
+        boolean extended = cols.size() == 18;
         String code = col(cols, 0);
         String typeRaw = col(cols, 1);
         String content = col(cols, 2);
@@ -123,12 +128,14 @@ public class QuestionImportService {
         String choiceC = col(cols, 7);
         String choiceD = col(cols, 8);
         String difficultyRaw = col(cols, 9);
-        String sourceInfo = col(cols, 10);
-        String imagePath = col(cols, 11);
-        String imageSource = col(cols, 12);
-        String imageLicense = col(cols, 13);
-        String explanation = col(cols, 14);
-        String activeRaw = col(cols, 15);
+        int level = extended ? parseLevel(col(cols, 10)) : 1;
+        String sourceInfo = extended ? col(cols, 11) : col(cols, 10);
+        String imagePath = extended ? col(cols, 12) : col(cols, 11);
+        String imageSource = extended ? col(cols, 13) : col(cols, 12);
+        String imageLicense = extended ? col(cols, 14) : col(cols, 13);
+        String hintText = extended ? col(cols, 15) : "";
+        String explanation = extended ? col(cols, 16) : col(cols, 14);
+        String activeRaw = extended ? col(cols, 17) : col(cols, 15);
 
         if (code.isEmpty() || content.isEmpty() || primaryAnswer.isEmpty() || explanation.isEmpty()) {
             throw new IllegalArgumentException("code, content, primaryAnswer, and explanation are required");
@@ -174,12 +181,14 @@ public class QuestionImportService {
                 content,
                 primaryAnswer,
                 difficulty,
+                level,
                 effectiveActive,
                 verificationStatus,
                 sourceInfo.isEmpty() ? "cần kiểm chứng" : sourceInfo,
                 imagePath.isEmpty() ? null : imagePath,
                 imageSource.isEmpty() ? null : imageSource,
                 imageLicense.isEmpty() ? null : imageLicense,
+                hintText.isEmpty() ? null : hintText,
                 explanation,
                 now
         ));
@@ -198,6 +207,21 @@ public class QuestionImportService {
             choiceRepository.save(new QuestionChoice(saved, "B", choiceB));
             choiceRepository.save(new QuestionChoice(saved, "C", choiceC));
             choiceRepository.save(new QuestionChoice(saved, "D", choiceD));
+        }
+    }
+
+    private int parseLevel(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return 1;
+        }
+        try {
+            int val = Integer.parseInt(raw.trim());
+            if (val < 1 || val > 10) {
+                throw new IllegalArgumentException("level must be between 1 and 10");
+            }
+            return val;
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("invalid level '" + raw + "'");
         }
     }
 

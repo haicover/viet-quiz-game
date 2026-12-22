@@ -41,6 +41,9 @@ public class Question {
     private Difficulty difficulty;
 
     @Column(nullable = false)
+    private int level;
+
+    @Column(nullable = false)
     private boolean active;
 
     @Enumerated(EnumType.STRING)
@@ -80,12 +83,14 @@ public class Question {
             String content,
             String primaryAnswer,
             Difficulty difficulty,
+            int level,
             boolean active,
             VerificationStatus verificationStatus,
             String sourceInfo,
             String imagePath,
             String imageSource,
             String imageLicense,
+            String hintText,
             String explanation,
             Instant now
     ) {
@@ -94,12 +99,14 @@ public class Question {
         this.content = content;
         this.primaryAnswer = primaryAnswer;
         this.difficulty = difficulty;
+        this.level = level;
         this.active = active;
         this.verificationStatus = verificationStatus;
         this.sourceInfo = sourceInfo;
         this.imagePath = imagePath;
         this.imageSource = imageSource;
         this.imageLicense = imageLicense;
+        this.hintText = hintText;
         this.explanation = explanation;
         this.createdAt = now;
         this.updatedAt = now;
@@ -127,6 +134,10 @@ public class Question {
 
     public Difficulty getDifficulty() {
         return difficulty;
+    }
+
+    public int getLevel() {
+        return level;
     }
 
     public boolean isActive() {

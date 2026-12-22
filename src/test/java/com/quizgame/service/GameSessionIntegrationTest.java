@@ -253,4 +253,40 @@ class GameSessionIntegrationTest {
         assertThat(mc.currentQuestion().audiencePoll().values().stream().mapToInt(Integer::intValue).sum())
                 .isEqualTo(100);
     }
+
+    @Test
+    void targetLevelSelectsMatchingLevelAndMixedModeSelects3Easy3Medium3Hard1Special() {
+        SessionStateResponse levelState = gameSessionService.startSession(
+                QuestionType.FILL_BLANK,
+                DifficultyMode.EASY,
+                5,
+                TEST_USER
+        );
+        assertThat(levelState.targetLevel()).isEqualTo(5);
+        assertThat(levelState.currentQuestion().difficulty()).isEqualTo(Difficulty.EASY);
+        assertThat(levelState.currentQuestion().level()).isEqualTo(5);
+
+        SessionStateResponse mixed = gameSessionService.startSession(
+                QuestionType.WORD_ARRANGEMENT,
+                DifficultyMode.ALL,
+                null,
+                TEST_USER
+        );
+        for (int seq = 1; seq <= 10; seq++) {
+            Difficulty expected = seq <= 3 ? Difficulty.EASY
+                    : (seq <= 6 ? Difficulty.MEDIUM : (seq <= 9 ? Difficulty.HARD : Difficulty.SPECIAL));
+            assertThat(mixed.currentQuestion().sequenceNo()).isEqualTo(seq);
+            assertThat(mixed.currentQuestion().difficulty()).isEqualTo(expected);
+
+            mixed = gameSessionService.submitAnswer(
+                    mixed.gameSessionId(),
+                    mixed.currentQuestion().questionInstanceId(),
+                    "wrong",
+                    TEST_USER
+            );
+            if (seq < 10) {
+                mixed = gameSessionService.nextQuestion(mixed.gameSessionId(), TEST_USER);
+            }
+        }
+    }
 }

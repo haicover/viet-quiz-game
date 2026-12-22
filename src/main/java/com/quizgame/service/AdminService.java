@@ -94,6 +94,7 @@ public class AdminService {
                         q.getType(),
                         q.getContent(),
                         q.getDifficulty(),
+                        q.getLevel(),
                         q.isActive(),
                         q.getVerificationStatus(),
                         q.getSourceInfo()
@@ -125,6 +126,7 @@ public class AdminService {
                 question.getType(),
                 question.getContent(),
                 question.getDifficulty(),
+                question.getLevel(),
                 question.isActive(),
                 question.getVerificationStatus(),
                 question.getSourceInfo()

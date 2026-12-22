@@ -11,6 +11,7 @@ public record SessionStateResponse(
         UUID gameSessionId,
         QuestionType mode,
         DifficultyMode difficultyMode,
+        Integer targetLevel,
         SessionStatus status,
         int totalQuestions,
         int answeredCount,

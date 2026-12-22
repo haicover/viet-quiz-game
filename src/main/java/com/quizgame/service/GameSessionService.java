@@ -101,6 +101,16 @@ public class GameSessionService {
 
     @Transactional
     public SessionStateResponse startSession(QuestionType mode, DifficultyMode difficultyMode, String username) {
+        return startSession(mode, difficultyMode, null, username);
+    }
+
+    @Transactional
+    public SessionStateResponse startSession(
+            QuestionType mode,
+            DifficultyMode difficultyMode,
+            Integer targetLevel,
+            String username
+    ) {
         UserAccount user = userRepository.findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User account not found"));
 
@@ -109,12 +119,18 @@ public class GameSessionService {
             throw new GameRuleException("Not enough active questions for mode " + mode);
         }
 
+        DifficultyMode effectiveMode = difficultyMode == null ? DifficultyMode.ALL : difficultyMode;
+        Integer effectiveLevel = (effectiveMode == DifficultyMode.EASY
+                || effectiveMode == DifficultyMode.MEDIUM
+                || effectiveMode == DifficultyMode.HARD) ? targetLevel : null;
+
         Instant now = Instant.now(clock);
         GameSession session = new GameSession(
                 UUID.randomUUID(),
                 user,
                 mode,
-                difficultyMode == null ? DifficultyMode.ALL : difficultyMode,
+                effectiveMode,
+                effectiveLevel,
                 QUESTIONS_PER_SESSION,
                 now
         );
@@ -518,12 +534,30 @@ public class GameSessionService {
         }
 
         Difficulty targetDifficulty = session.getDifficultyMode().targetDifficultyForSequence(sequenceNo);
+        Integer targetLevel = session.getTargetLevel();
+
+        if (targetDifficulty != null && targetLevel != null) {
+            List<Question> exact = unused.stream()
+                    .filter(q -> q.getDifficulty() == targetDifficulty && q.getLevel() == targetLevel)
+                    .toList();
+            if (!exact.isEmpty()) {
+                return exact.get(random.nextInt(exact.size()));
+            }
+        }
         if (targetDifficulty != null) {
-            List<Question> matching = unused.stream()
+            List<Question> matchingDiff = unused.stream()
                     .filter(q -> q.getDifficulty() == targetDifficulty)
                     .toList();
-            if (!matching.isEmpty()) {
-                return matching.get(random.nextInt(matching.size()));
+            if (!matchingDiff.isEmpty()) {
+                return matchingDiff.get(random.nextInt(matchingDiff.size()));
+            }
+        }
+        if (targetLevel != null) {
+            List<Question> matchingLevel = unused.stream()
+                    .filter(q -> q.getLevel() == targetLevel)
+                    .toList();
+            if (!matchingLevel.isEmpty()) {
+                return matchingLevel.get(random.nextInt(matchingLevel.size()));
             }
         }
         return unused.get(random.nextInt(unused.size()));
@@ -577,6 +611,7 @@ public class GameSessionService {
                 session.getId(),
                 session.getMode(),
                 session.getDifficultyMode(),
+                session.getTargetLevel(),
                 session.getStatus(),
                 session.getTotalQuestions(),
                 session.getAnsweredCount(),
@@ -615,6 +650,7 @@ public class GameSessionService {
                 qi.getSequenceNo(),
                 q.getType(),
                 q.getDifficulty(),
+                q.getLevel(),
                 qi.getStatus(),
                 q.getContent(),
                 qi.getScrambledText(),
