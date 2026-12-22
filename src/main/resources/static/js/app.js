@@ -74,6 +74,7 @@
         scrambleBox: document.getElementById("scrambleBox"),
         scrambleText: document.getElementById("scrambleText"),
         imageBox: document.getElementById("imageBox"),
+        answerMaskBox: document.getElementById("answerMaskBox"),
         imageLoadingNotice: document.getElementById("imageLoadingNotice"),
         questionImage: document.getElementById("questionImage"),
         textAnswerForm: document.getElementById("textAnswerForm"),
@@ -310,6 +311,7 @@
         els.questionPrompt.textContent = `Câu ${q.sequenceNo}: ${q.prompt}`;
         els.scrambleBox.classList.add("hidden");
         els.imageBox.classList.add("hidden");
+        els.answerMaskBox.classList.add("hidden");
         els.textAnswerForm.classList.add("hidden");
         els.choicesGrid.classList.add("hidden");
         els.feedbackBox.classList.add("hidden");
@@ -361,6 +363,11 @@
 
         if (q.type === "IMAGE_GUESS") {
             renderImageStage(state, q);
+        }
+
+        if (q.answerMask) {
+            els.answerMaskBox.textContent = q.answerMask;
+            els.answerMaskBox.classList.remove("hidden");
         }
 
         const isOpen = q.status === "ACTIVE" || q.status === "WAITING";

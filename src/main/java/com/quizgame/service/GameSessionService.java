@@ -674,6 +674,7 @@ public class GameSessionService {
                 .filter(s -> !s.isEmpty())
                 .toList();
         Map<String, Integer> poll = lifelineHintBuilder.parsePoll(qi.getAudiencePoll());
+        String answerMask = lifelineHintBuilder.buildAnswerMask(q);
 
         return new QuestionInstanceView(
                 qi.getId(),
@@ -684,6 +685,7 @@ public class GameSessionService {
                 qi.getStatus(),
                 q.getContent(),
                 qi.getScrambledText(),
+                answerMask,
                 q.getImagePath(),
                 choices,
                 qi.getIssuedAt(),

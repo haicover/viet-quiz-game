@@ -249,10 +249,24 @@ body {
 }
 
 .image-box img {
-    max-width: 280px;
+    max-width: 340px;
     width: 100%;
     border-radius: 10px;
     border: 1px solid var(--border);
+}
+
+.answer-mask-box {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    word-spacing: 0.65em;
+    text-align: center;
+    color: var(--text);
+    background: var(--surface-elevated);
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    padding: 10px 16px;
 }
 
 .image-status {

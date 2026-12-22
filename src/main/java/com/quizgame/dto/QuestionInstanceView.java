@@ -23,6 +23,7 @@ public record QuestionInstanceView(
         QuestionInstanceStatus status,
         String prompt,
         String scrambledText,
+        String answerMask,
         String imagePath,
         List<QuestionChoiceView> choices,
         Instant issuedAt,

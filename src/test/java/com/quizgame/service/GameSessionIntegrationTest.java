@@ -206,10 +206,11 @@ class GameSessionIntegrationTest {
         SessionStateResponse wa = gameSessionService.startSession(QuestionType.WORD_ARRANGEMENT, TEST_USER);
         UUID waSession = wa.gameSessionId();
         UUID waQ1 = wa.currentQuestion().questionInstanceId();
+        assertThat(wa.currentQuestion().answerMask()).matches("^[\\s_]+$");
 
         wa = gameSessionService.useLifeline(waSession, waQ1, LifelineType.HINT, TEST_USER);
         assertThat(wa.lifelinesUsed()).isEqualTo(1);
-        assertThat(wa.currentQuestion().hintDisplay()).startsWith("Gợi ý chữ:");
+        assertThat(wa.currentQuestion().hintDisplay()).contains("_");
 
         assertThatThrownBy(() -> gameSessionService.useLifeline(waSession, waQ1, LifelineType.EXTRA_TIME, TEST_USER))
                 .isInstanceOf(GameRuleException.class);
@@ -229,18 +230,20 @@ class GameSessionIntegrationTest {
         assertThatThrownBy(() -> gameSessionService.useLifeline(waSession, waQ2Replacement, LifelineType.EXTRA_TIME, TEST_USER))
                 .isInstanceOf(GameRuleException.class);
 
-        // 2. FILL_BLANK: single-word practical hint + letter count
+        // 2. FILL_BLANK: always-visible underscore mask + edge-revealed hint
         SessionStateResponse fb = gameSessionService.startSession(QuestionType.FILL_BLANK, TEST_USER);
+        assertThat(fb.currentQuestion().answerMask()).matches("^[\\s_]+$");
         fb = gameSessionService.useLifeline(
                 fb.gameSessionId(),
                 fb.currentQuestion().questionInstanceId(),
                 LifelineType.HINT,
                 TEST_USER
         );
-        assertThat(fb.currentQuestion().hintDisplay()).contains("chữ cái)");
+        assertThat(fb.currentQuestion().hintDisplay()).contains("_");
 
-        // 3. MULTIPLE_CHOICE: 50:50 eliminates 2 wrong choices; AUDIENCE_POLL sums to 100%
+        // 3. MULTIPLE_CHOICE: answerMask is null; 50:50 eliminates 2 wrong choices; AUDIENCE_POLL sums to 100%
         SessionStateResponse mc = gameSessionService.startSession(QuestionType.MULTIPLE_CHOICE, TEST_USER);
+        assertThat(mc.currentQuestion().answerMask()).isNull();
         UUID mcSession = mc.gameSessionId();
         UUID mcQ1 = mc.currentQuestion().questionInstanceId();
         mc = gameSessionService.useLifeline(mcSession, mcQ1, LifelineType.FIFTY_FIFTY, TEST_USER);

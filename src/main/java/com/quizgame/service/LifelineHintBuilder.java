@@ -1,6 +1,7 @@
 package com.quizgame.service;
 
 import com.quizgame.entity.Question;
+import com.quizgame.entity.QuestionType;
 import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
@@ -24,47 +25,75 @@ public class LifelineHintBuilder {
     private final SecureRandom random = new SecureRandom();
 
     /**
-     * For compound/multi-word answers (>= 2 words): reveals 1-2 characters in a masked pattern.
-     * For single-word answers: returns practical contextual hint + letter count.
+     * Builds the always-visible underscore mask for text-based questions
+     * (e.g., "mặt trời" -> "___ ____"), or null for MULTIPLE_CHOICE.
+     */
+    public String buildAnswerMask(Question question) {
+        if (question == null || question.getType() == QuestionType.MULTIPLE_CHOICE) {
+            return null;
+        }
+        String rawAnswer = question.getPrimaryAnswer() == null ? "" : question.getPrimaryAnswer().trim();
+        String nfc = Normalizer.normalize(rawAnswer, Normalizer.Form.NFC);
+        if (nfc.isEmpty()) {
+            return null;
+        }
+        String[] words = nfc.split("\\s+");
+        List<String> maskedWords = new ArrayList<>(words.length);
+        for (String word : words) {
+            int len = word.codePointCount(0, word.length());
+            maskedWords.add("_".repeat(Math.max(1, len)));
+        }
+        return String.join(" ", maskedWords);
+    }
+
+    /**
+     * Reveals the first and last characters in the same underscore mask format
+     * (e.g., "mặt trời" -> "m__ ___i", "kim" -> "k__"), optionally appending
+     * contextual hint text for single-word answers.
      */
     public String buildHintDisplay(Question question) {
         String rawAnswer = question.getPrimaryAnswer() == null ? "" : question.getPrimaryAnswer().trim();
         String nfc = Normalizer.normalize(rawAnswer, Normalizer.Form.NFC);
         String[] words = nfc.isEmpty() ? new String[0] : nfc.split("\\s+");
 
-        if (words.length >= 2) {
-            return buildMaskedCompoundHint(words);
+        if (words.length == 0) {
+            return "";
         }
 
-        int letterCount = nfc.replaceAll("\\s+", "").codePointCount(0, nfc.replaceAll("\\s+", "").length());
-        String hintText = question.getHintText();
-        if (hintText != null && !hintText.isBlank()) {
-            return hintText.trim() + " (" + letterCount + " chữ cái)";
+        String maskedReveal = buildEdgeRevealedMask(words);
+        if (words.length == 1) {
+            String hintText = question.getHintText();
+            if (hintText != null && !hintText.isBlank()) {
+                return maskedReveal + " — " + hintText.trim();
+            }
         }
-        String firstChar = nfc.isEmpty() ? "" : new String(Character.toChars(nfc.codePointAt(0))).toUpperCase(Locale.ROOT);
-        return letterCount + " chữ cái, bắt đầu bằng \"" + firstChar + "\"";
+        return maskedReveal;
     }
 
-    private String buildMaskedCompoundHint(String[] words) {
-        List<String> maskedWords = new ArrayList<>();
-        int revealed = 0;
-        for (String word : words) {
-            int[] cps = word.codePoints().toArray();
-            StringBuilder sb = new StringBuilder();
+    private String buildEdgeRevealedMask(String[] words) {
+        int totalWords = words.length;
+        int totalLetters = 0;
+        for (String w : words) {
+            totalLetters += w.codePointCount(0, w.length());
+        }
+        boolean revealLast = totalWords >= 2 || totalLetters >= 4;
+
+        List<String> maskedWords = new ArrayList<>(totalWords);
+        for (int wIdx = 0; wIdx < totalWords; wIdx++) {
+            int[] cps = words[wIdx].codePoints().toArray();
+            StringBuilder sb = new StringBuilder(cps.length);
             for (int i = 0; i < cps.length; i++) {
-                if (i > 0) {
-                    sb.append(' ');
-                }
-                if (i == 0 && revealed < 2) {
+                boolean isFirstOverall = (wIdx == 0 && i == 0);
+                boolean isLastOverall = (wIdx == totalWords - 1 && i == cps.length - 1);
+                if (isFirstOverall || (revealLast && isLastOverall)) {
                     sb.append(new String(Character.toChars(cps[i])));
-                    revealed++;
                 } else {
                     sb.append('_');
                 }
             }
             maskedWords.add(sb.toString());
         }
-        return "Gợi ý chữ: " + String.join("   ", maskedWords);
+        return String.join(" ", maskedWords);
     }
 
     /**
