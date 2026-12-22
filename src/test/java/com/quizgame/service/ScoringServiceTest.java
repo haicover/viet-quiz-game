@@ -55,4 +55,13 @@ class ScoringServiceTest {
         assertThat(scoringService.calculateScore(true, start, deadline, totalMs, Difficulty.EASY, true)).isEqualTo(140L);
         assertThat(scoringService.calculateScore(true, start, deadline, totalMs, Difficulty.HARD, true)).isEqualTo(210L);
     }
+
+    @Test
+    void awardsStreakBonusAtMilestones3And5And7() {
+        assertThat(scoringService.calculateStreakBonus(1)).isZero();
+        assertThat(scoringService.calculateStreakBonus(2)).isZero();
+        assertThat(scoringService.calculateStreakBonus(3)).isEqualTo(30L);
+        assertThat(scoringService.calculateStreakBonus(5)).isEqualTo(60L);
+        assertThat(scoringService.calculateStreakBonus(7)).isEqualTo(100L);
+    }
 }

@@ -62,6 +62,9 @@ public class QuestionInstance {
     @Column(name = "score_awarded", nullable = false)
     private long scoreAwarded;
 
+    @Column(name = "streak_bonus", nullable = false)
+    private long streakBonus;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "lifeline_used", length = 32)
     private LifelineType lifelineUsed;
@@ -175,6 +178,10 @@ public class QuestionInstance {
 
     public long getScoreAwarded() {
         return scoreAwarded;
+    }
+
+    public long getStreakBonus() {
+        return streakBonus;
     }
 
     public LifelineType getLifelineUsed() {

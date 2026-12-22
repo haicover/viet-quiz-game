@@ -21,6 +21,8 @@ public record SessionStateResponse(
         int lifelinesUsed,
         int maxLifelines,
         boolean skipUsed,
+        int currentStreak,
+        int maxStreak,
         Instant serverTimeUtc,
         QuestionInstanceView currentQuestion
 ) {

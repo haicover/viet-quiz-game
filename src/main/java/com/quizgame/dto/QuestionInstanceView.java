@@ -36,6 +36,7 @@ public record QuestionInstanceView(
         Map<String, Integer> audiencePoll,
         Boolean correct,
         Long scoreAwarded,
+        Long streakBonus,
         String correctAnswer,
         String explanation
 ) {

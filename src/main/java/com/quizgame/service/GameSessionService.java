@@ -243,11 +243,12 @@ public class GameSessionService {
                     receivedAt,
                     null,
                     false,
+                    0L,
                     0L
             );
             if (updated == 1) {
                 session = findSessionForUpdate(sessionId);
-                session.recordQuestionFinished(0L, receivedAt);
+                session.recordQuestionFinished(false, 0L, receivedAt);
             }
             QuestionInstance refreshed = findInstanceInSession(sessionId, instanceId);
             return buildSessionState(session, refreshed, receivedAt);
@@ -256,7 +257,7 @@ public class GameSessionService {
         Question question = qi.getQuestion();
         boolean correct = isAnswerCorrect(question, rawAnswer);
         long totalMs = question.getType().getDurationSeconds() * 1000L;
-        long scoreAwarded = scoringService.calculateScore(
+        long baseScore = scoringService.calculateScore(
                 correct,
                 receivedAt,
                 qi.getDeadline(),
@@ -264,6 +265,8 @@ public class GameSessionService {
                 question.getDifficulty(),
                 qi.getLifelineUsed() != null
         );
+        long streakBonus = correct ? scoringService.calculateStreakBonus(session.getCurrentStreak() + 1) : 0L;
+        long scoreAwarded = baseScore + streakBonus;
         String storedAnswer = rawAnswer == null ? "" : rawAnswer.trim();
 
         int updated = instanceRepository.finishActiveInstance(
@@ -272,12 +275,13 @@ public class GameSessionService {
                 receivedAt,
                 storedAnswer,
                 correct,
-                scoreAwarded
+                scoreAwarded,
+                streakBonus
         );
 
         if (updated == 1) {
             session = findSessionForUpdate(sessionId);
-            session.recordQuestionFinished(scoreAwarded, receivedAt);
+            session.recordQuestionFinished(correct, scoreAwarded, receivedAt);
         }
 
         QuestionInstance refreshed = findInstanceInSession(sessionId, instanceId);
@@ -403,12 +407,13 @@ public class GameSessionService {
                     now,
                     null,
                     false,
+                    0L,
                     0L
             );
             if (updated == 1) {
                 GameSession session = findSessionForUpdate(qi.getSession().getId());
                 if (session.getStatus() == SessionStatus.IN_PROGRESS) {
-                    session.recordQuestionFinished(0L, now);
+                    session.recordQuestionFinished(false, 0L, now);
                 }
             }
         }
@@ -436,11 +441,12 @@ public class GameSessionService {
                                 now,
                                 null,
                                 false,
+                                0L,
                                 0L
                         );
                         if (updated == 1) {
                             GameSession freshSession = findSessionForUpdate(session.getId());
-                            freshSession.recordQuestionFinished(0L, now);
+                            freshSession.recordQuestionFinished(false, 0L, now);
                         }
                     } else if (qi.getStatus() == QuestionInstanceStatus.WAITING
                             && qi.getImageConfirmDeadline() != null
@@ -621,6 +627,8 @@ public class GameSessionService {
                 session.getLifelinesUsed(),
                 MAX_LIFELINES_PER_SESSION,
                 session.isSkipUsed(),
+                session.getCurrentStreak(),
+                session.getMaxStreak(),
                 now,
                 questionView
         );
@@ -667,6 +675,7 @@ public class GameSessionService {
                 poll,
                 finished ? qi.getIsCorrect() : null,
                 finished ? qi.getScoreAwarded() : null,
+                finished ? qi.getStreakBonus() : null,
                 finished ? q.getPrimaryAnswer() : null,
                 finished ? q.getExplanation() : null
         );

@@ -59,6 +59,22 @@ public class ScoringService {
         return lifelineUsed ? (scaled * 70L) / 100L : scaled;
     }
 
+    /**
+     * Awards streak bonus at milestones: 3+ (+30), 5+ (+60), 7+ (+100).
+     */
+    public long calculateStreakBonus(int newStreak) {
+        if (newStreak >= 7) {
+            return 100L;
+        }
+        if (newStreak >= 5) {
+            return 60L;
+        }
+        if (newStreak >= 3) {
+            return 30L;
+        }
+        return 0L;
+    }
+
     public static int difficultyMultiplierPercent(Difficulty difficulty) {
         if (difficulty == null) {
             return 100;

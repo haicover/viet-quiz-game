@@ -23,6 +23,7 @@
 
     const els = {
         healthBadge: document.getElementById("healthBadge"),
+        soundToggleBtn: document.getElementById("soundToggleBtn"),
         userBadge: document.getElementById("userBadge"),
         adminToggleBtn: document.getElementById("adminToggleBtn"),
         logoutBtn: document.getElementById("logoutBtn"),
@@ -50,6 +51,7 @@
         levelBar: document.getElementById("levelBar"),
         questionDiffBadge: document.getElementById("questionDiffBadge"),
         lifelineBadge: document.getElementById("lifelineBadge"),
+        streakBadge: document.getElementById("streakBadge"),
         btnHint: document.getElementById("btnHint"),
         btnFifty: document.getElementById("btnFifty"),
         btnPoll: document.getElementById("btnPoll"),
@@ -96,6 +98,67 @@
     let isSubmitting = false;
     let expiredSyncTriggered = false;
     let isImeComposing = false;
+    let lastTickSecond = null;
+    let lastPlayedFeedbackKey = null;
+    let soundEnabled = localStorage.getItem("quiz_sound_enabled") !== "false";
+    let audioCtx = null;
+
+    function getAudioCtx() {
+        if (!soundEnabled) return null;
+        if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === "suspended") {
+            audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+    }
+
+    function playTone(freq, durationSec, type = "sine", gainVal = 0.08, delaySec = 0) {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime + delaySec;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + durationSec);
+    }
+
+    const SoundFX = {
+        tick: () => playTone(880, 0.06, "triangle", 0.04),
+        correct: () => {
+            playTone(523.25, 0.12, "sine", 0.08, 0);
+            playTone(659.25, 0.16, "sine", 0.08, 0.09);
+        },
+        streak: () => {
+            playTone(523.25, 0.1, "triangle", 0.08, 0);
+            playTone(659.25, 0.1, "triangle", 0.08, 0.08);
+            playTone(783.99, 0.22, "triangle", 0.09, 0.16);
+        },
+        wrong: () => {
+            playTone(220, 0.18, "sawtooth", 0.06, 0);
+            playTone(165, 0.22, "sawtooth", 0.06, 0.12);
+        }
+    };
+
+    function updateSoundButton() {
+        els.soundToggleBtn.textContent = soundEnabled ? "Âm thanh: Bật" : "Âm thanh: Tắt";
+    }
+    updateSoundButton();
+
+    els.soundToggleBtn.addEventListener("click", () => {
+        soundEnabled = !soundEnabled;
+        localStorage.setItem("quiz_sound_enabled", String(soundEnabled));
+        updateSoundButton();
+        if (soundEnabled) SoundFX.tick();
+    });
 
     async function apiFetch(url, options = {}) {
         const response = await fetch(url, {
@@ -156,6 +219,7 @@
     function startCountdown(question) {
         stopTimer();
         expiredSyncTriggered = false;
+        lastTickSecond = null;
 
         if (!question || question.status !== "ACTIVE" || !question.deadline) {
             els.hudTimer.textContent = question && question.status === "WAITING" ? "Chờ hình" : "0s";
@@ -174,6 +238,11 @@
             const pct = Math.max(0, Math.min(100, (remainingMs / totalMs) * 100));
             els.timerBar.style.width = `${pct}%`;
             els.timerBox.classList.toggle("urgent", remainingSec <= 5);
+
+            if (remainingSec > 0 && remainingSec <= 5 && remainingSec !== lastTickSecond) {
+                lastTickSecond = remainingSec;
+                SoundFX.tick();
+            }
 
             if (remainingMs <= 0 && !expiredSyncTriggered) {
                 expiredSyncTriggered = true;
@@ -224,6 +293,12 @@
         els.questionDiffBadge.textContent = q.level ? `${diffLabel} · Cấp ${q.level}` : diffLabel;
         const remainingLifelines = Math.max(0, (state.maxLifelines || 2) - (state.lifelinesUsed || 0));
         els.lifelineBadge.textContent = `Trợ giúp: ${remainingLifelines} / ${state.maxLifelines || 2}`;
+        if ((state.currentStreak || 0) >= 2) {
+            els.streakBadge.textContent = `Chuỗi: ${state.currentStreak} đúng liên tiếp`;
+            els.streakBadge.classList.remove("hidden");
+        } else {
+            els.streakBadge.classList.add("hidden");
+        }
         els.questionPrompt.textContent = `Câu ${q.sequenceNo}: ${q.prompt}`;
         els.scrambleBox.classList.add("hidden");
         els.imageBox.classList.add("hidden");
@@ -360,15 +435,29 @@
 
     function renderFeedback(state, q) {
         els.feedbackBox.classList.remove("hidden", "correct", "wrong");
+        const feedbackKey = `${q.questionInstanceId}:${q.status}`;
+        const shouldPlay = lastPlayedFeedbackKey !== feedbackKey;
+        lastPlayedFeedbackKey = feedbackKey;
+
         if (q.status === "EXPIRED") {
             els.feedbackBox.classList.add("wrong");
             els.feedbackTitle.textContent = "Hết giờ! (+0 điểm)";
+            if (shouldPlay) SoundFX.wrong();
         } else if (q.correct) {
             els.feedbackBox.classList.add("correct");
-            els.feedbackTitle.textContent = `Chính xác! (+${q.scoreAwarded} điểm)`;
+            const streakPart = q.streakBonus > 0 ? ` (gồm +${q.streakBonus} điểm chuỗi!)` : "";
+            els.feedbackTitle.textContent = `Chính xác! (+${q.scoreAwarded} điểm)${streakPart}`;
+            if (shouldPlay) {
+                if ((state.currentStreak || 0) >= 3) {
+                    SoundFX.streak();
+                } else {
+                    SoundFX.correct();
+                }
+            }
         } else {
             els.feedbackBox.classList.add("wrong");
             els.feedbackTitle.textContent = "Chưa đúng! (+0 điểm)";
+            if (shouldPlay) SoundFX.wrong();
         }
 
         els.feedbackAnswer.textContent = q.correctAnswer ? `Đáp án đúng: ${q.correctAnswer}` : "";

@@ -39,7 +39,8 @@ public interface QuestionInstanceRepository extends JpaRepository<QuestionInstan
                    qi.receivedAt = :receivedAt,
                    qi.submittedAnswer = :submittedAnswer,
                    qi.isCorrect = :isCorrect,
-                   qi.scoreAwarded = :scoreAwarded
+                   qi.scoreAwarded = :scoreAwarded,
+                   qi.streakBonus = :streakBonus
              WHERE qi.id = :id
                AND qi.status = 'ACTIVE'
             """)
@@ -49,7 +50,8 @@ public interface QuestionInstanceRepository extends JpaRepository<QuestionInstan
             @Param("receivedAt") Instant receivedAt,
             @Param("submittedAnswer") String submittedAnswer,
             @Param("isCorrect") Boolean isCorrect,
-            @Param("scoreAwarded") long scoreAwarded
+            @Param("scoreAwarded") long scoreAwarded,
+            @Param("streakBonus") long streakBonus
     );
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

@@ -10,6 +10,7 @@ import com.quizgame.entity.UserAccount;
 import com.quizgame.entity.UserRole;
 import com.quizgame.exception.GameRuleException;
 import com.quizgame.repository.QuestionInstanceRepository;
+import com.quizgame.repository.QuestionRepository;
 import com.quizgame.repository.UserAccountRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,9 @@ class GameSessionIntegrationTest {
 
     @Autowired
     private QuestionInstanceRepository instanceRepository;
+
+    @Autowired
+    private QuestionRepository questionRepository;
 
     @Autowired
     private UserAccountRepository userRepository;
@@ -288,5 +292,33 @@ class GameSessionIntegrationTest {
                 mixed = gameSessionService.nextQuestion(mixed.gameSessionId(), TEST_USER);
             }
         }
+    }
+
+    @Test
+    void streakIncrementsOnConsecutiveCorrectAnswersAndResetsOnWrong() {
+        SessionStateResponse state = gameSessionService.startSession(QuestionType.FILL_BLANK, TEST_USER);
+        UUID sessionId = state.gameSessionId();
+
+        for (int i = 1; i <= 3; i++) {
+            UUID qId = state.currentQuestion().questionInstanceId();
+            var qi = instanceRepository.findById(qId).orElseThrow();
+            String answer = questionRepository.findById(qi.getQuestion().getId()).orElseThrow().getPrimaryAnswer();
+            state = gameSessionService.submitAnswer(sessionId, qId, answer, TEST_USER);
+            assertThat(state.currentStreak()).isEqualTo(i);
+            assertThat(state.maxStreak()).isEqualTo(i);
+            if (i == 3) {
+                assertThat(state.currentQuestion().streakBonus()).isEqualTo(30L);
+            }
+            state = gameSessionService.nextQuestion(sessionId, TEST_USER);
+        }
+
+        state = gameSessionService.submitAnswer(
+                sessionId,
+                state.currentQuestion().questionInstanceId(),
+                "completely_wrong_answer",
+                TEST_USER
+        );
+        assertThat(state.currentStreak()).isZero();
+        assertThat(state.maxStreak()).isEqualTo(3);
     }
 }

@@ -57,6 +57,12 @@ public class GameSession {
     @Column(name = "skip_used", nullable = false)
     private boolean skipUsed;
 
+    @Column(name = "current_streak", nullable = false)
+    private int currentStreak;
+
+    @Column(name = "max_streak", nullable = false)
+    private int maxStreak;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -90,6 +96,8 @@ public class GameSession {
         this.imageReplacementsUsed = 0;
         this.lifelinesUsed = 0;
         this.skipUsed = false;
+        this.currentStreak = 0;
+        this.maxStreak = 0;
         this.createdAt = now;
         this.updatedAt = now;
     }
@@ -142,6 +150,14 @@ public class GameSession {
         return skipUsed;
     }
 
+    public int getCurrentStreak() {
+        return currentStreak;
+    }
+
+    public int getMaxStreak() {
+        return maxStreak;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
@@ -155,8 +171,20 @@ public class GameSession {
     }
 
     public void recordQuestionFinished(long scoreAwarded, Instant now) {
+        recordQuestionFinished(false, scoreAwarded, now);
+    }
+
+    public void recordQuestionFinished(boolean correct, long scoreAwarded, Instant now) {
         this.totalScore += scoreAwarded;
         this.answeredCount += 1;
+        if (correct) {
+            this.currentStreak += 1;
+            if (this.currentStreak > this.maxStreak) {
+                this.maxStreak = this.currentStreak;
+            }
+        } else {
+            this.currentStreak = 0;
+        }
         this.updatedAt = now;
         if (this.answeredCount >= this.totalQuestions) {
             this.status = SessionStatus.COMPLETED;

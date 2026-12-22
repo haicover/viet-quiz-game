@@ -636,6 +636,13 @@ body {
     text-decoration: line-through;
 }
 
+.streak-pill {
+    color: var(--gold);
+    border-color: rgba(250, 204, 21, 0.55);
+    background: rgba(250, 204, 21, 0.14);
+    font-weight: 700;
+}
+
 .csv-form {
     display: flex;
     flex-wrap: wrap;
