@@ -1,9 +1,11 @@
 package com.quizgame.controller;
 
+import com.quizgame.dto.LeaderboardEntryView;
 import com.quizgame.dto.SessionStateResponse;
 import com.quizgame.dto.StartSessionRequest;
 import com.quizgame.dto.SubmitAnswerRequest;
 import com.quizgame.dto.UseLifelineRequest;
+import com.quizgame.entity.QuestionType;
 import com.quizgame.service.GameSessionService;
 import com.quizgame.service.RateLimiterService;
 import jakarta.validation.Valid;
@@ -14,9 +16,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -38,6 +42,13 @@ public class GameSessionController {
     ) {
         this.gameSessionService = gameSessionService;
         this.rateLimiterService = rateLimiterService;
+    }
+
+    @GetMapping("/leaderboard")
+    public ResponseEntity<List<LeaderboardEntryView>> getLeaderboard(
+            @RequestParam(required = false) QuestionType mode
+    ) {
+        return ResponseEntity.ok(gameSessionService.getLeaderboard(mode));
     }
 
     @PostMapping

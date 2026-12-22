@@ -17,6 +17,7 @@
             <span id="healthBadge" class="status-pill">Đang kiểm tra máy chủ...</span>
             <button id="soundToggleBtn" type="button" class="btn btn-ghost btn-sm">Âm thanh: Bật</button>
             <span id="userBadge" class="status-pill hidden"></span>
+            <button id="leaderboardBtn" type="button" class="btn btn-ghost hidden">Bảng xếp hạng</button>
             <button id="adminToggleBtn" type="button" class="btn btn-ghost hidden">Quản trị</button>
             <button id="logoutBtn" type="button" class="btn btn-ghost hidden">Đăng xuất</button>
         </div>
@@ -208,6 +209,36 @@
                     </div>
                 </div>
                 <button id="backLobbyBtn" type="button" class="btn btn-primary">Chơi lượt mới</button>
+            </div>
+        </section>
+
+        <!-- Internal Leaderboard -->
+        <section id="leaderboardView" class="card hidden">
+            <div class="admin-header">
+                <h2>Bảng xếp hạng nội bộ</h2>
+                <button id="closeLeaderboardBtn" type="button" class="btn btn-ghost">Quay lại chơi</button>
+            </div>
+            <div class="difficulty-bar" id="leaderboardFilterBar">
+                <button type="button" class="diff-pill active" data-lb-mode="">Tất cả</button>
+                <button type="button" class="diff-pill" data-lb-mode="FILL_BLANK">Ca dao, tục ngữ</button>
+                <button type="button" class="diff-pill" data-lb-mode="WORD_ARRANGEMENT">Sắp xếp chữ cái</button>
+                <button type="button" class="diff-pill" data-lb-mode="IMAGE_GUESS">Nhìn hình đoán chữ</button>
+                <button type="button" class="diff-pill" data-lb-mode="MULTIPLE_CHOICE">Đố mẹo</button>
+            </div>
+            <div class="admin-table-wrap">
+                <table class="admin-table">
+                    <thead>
+                    <tr>
+                        <th>Hạng</th>
+                        <th>Người chơi</th>
+                        <th>Chế độ</th>
+                        <th>Mức độ</th>
+                        <th>Chuỗi cao nhất</th>
+                        <th>Điểm</th>
+                    </tr>
+                    </thead>
+                    <tbody id="leaderboardBody"></tbody>
+                </table>
             </div>
         </section>
 

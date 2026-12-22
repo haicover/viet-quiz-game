@@ -1,5 +1,6 @@
 package com.quizgame.service;
 
+import com.quizgame.dto.LeaderboardEntryView;
 import com.quizgame.dto.QuestionChoiceView;
 import com.quizgame.dto.QuestionInstanceView;
 import com.quizgame.dto.SessionStateResponse;
@@ -23,6 +24,7 @@ import com.quizgame.repository.QuestionChoiceRepository;
 import com.quizgame.repository.QuestionInstanceRepository;
 import com.quizgame.repository.QuestionRepository;
 import com.quizgame.repository.UserAccountRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -382,6 +385,25 @@ public class GameSessionService {
         freshSession.recordLifelineUsed(false, now);
         QuestionInstance refreshed = findInstanceInSession(sessionId, instanceId);
         return buildSessionState(freshSession, refreshed, now);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LeaderboardEntryView> getLeaderboard(QuestionType mode) {
+        List<GameSession> top = sessionRepository.findTopLeaderboardByMode(mode, PageRequest.of(0, 10));
+        List<LeaderboardEntryView> entries = new ArrayList<>();
+        for (int i = 0; i < top.size(); i++) {
+            GameSession gs = top.get(i);
+            entries.add(new LeaderboardEntryView(
+                    i + 1,
+                    gs.getUser().getDisplayName(),
+                    gs.getMode(),
+                    gs.getDifficultyMode(),
+                    gs.getTotalScore(),
+                    gs.getMaxStreak(),
+                    gs.getUpdatedAt()
+            ));
+        }
+        return entries;
     }
 
     @Transactional

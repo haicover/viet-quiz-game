@@ -178,6 +178,19 @@ class SecurityAndAdminIntegrationTest {
         mockMvc.perform(get("/api/sessions/" + gameSessionId).session(sessionB))
                 .andExpect(status().isForbidden());
 
+        // 5b. Internal leaderboard requires auth and exposes displayName only (no username)
+        mockMvc.perform(get("/api/sessions/leaderboard"))
+                .andExpect(status().isUnauthorized());
+
+        String instanceId = sessionJson.get("currentQuestion").get("questionInstanceId").asText();
+        String qCode = questionRepository.findAll().stream()
+                .filter(q -> q.getType().name().equals("FILL_BLANK") && q.isActive())
+                .findFirst().orElseThrow().getPrimaryAnswer();
+        // Submit any answer on A's session, or check leaderboard returns 200 without username
+        mockMvc.perform(get("/api/sessions/leaderboard").session(sessionB))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString()).doesNotContain("player_a"));
+
         // 6. Rate limiting on repeated login attempts
         for (int i = 0; i < 10; i++) {
             mockMvc.perform(post("/api/auth/login")

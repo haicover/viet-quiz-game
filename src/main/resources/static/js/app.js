@@ -25,6 +25,7 @@
         healthBadge: document.getElementById("healthBadge"),
         soundToggleBtn: document.getElementById("soundToggleBtn"),
         userBadge: document.getElementById("userBadge"),
+        leaderboardBtn: document.getElementById("leaderboardBtn"),
         adminToggleBtn: document.getElementById("adminToggleBtn"),
         logoutBtn: document.getElementById("logoutBtn"),
         loginView: document.getElementById("loginView"),
@@ -34,6 +35,10 @@
         lobbyView: document.getElementById("lobbyView"),
         gameView: document.getElementById("gameView"),
         summaryView: document.getElementById("summaryView"),
+        leaderboardView: document.getElementById("leaderboardView"),
+        closeLeaderboardBtn: document.getElementById("closeLeaderboardBtn"),
+        leaderboardFilterBar: document.getElementById("leaderboardFilterBar"),
+        leaderboardBody: document.getElementById("leaderboardBody"),
         adminView: document.getElementById("adminView"),
         closeAdminBtn: document.getElementById("closeAdminBtn"),
         createUserForm: document.getElementById("createUserForm"),
@@ -183,6 +188,7 @@
         els.lobbyView.classList.toggle("hidden", viewName !== "lobby");
         els.gameView.classList.toggle("hidden", viewName !== "game");
         els.summaryView.classList.toggle("hidden", viewName !== "summary");
+        els.leaderboardView.classList.toggle("hidden", viewName !== "leaderboard");
         els.adminView.classList.toggle("hidden", viewName !== "admin");
     }
 
@@ -191,10 +197,12 @@
         if (user) {
             els.userBadge.textContent = `${user.displayName} (${user.role})`;
             els.userBadge.classList.remove("hidden");
+            els.leaderboardBtn.classList.remove("hidden");
             els.logoutBtn.classList.remove("hidden");
             els.adminToggleBtn.classList.toggle("hidden", user.role !== "ADMIN");
         } else {
             els.userBadge.classList.add("hidden");
+            els.leaderboardBtn.classList.add("hidden");
             els.logoutBtn.classList.add("hidden");
             els.adminToggleBtn.classList.add("hidden");
         }
@@ -727,6 +735,61 @@
         currentState = null;
         updateUserChrome(null);
         switchView("login");
+    });
+
+    async function loadLeaderboard(mode = "") {
+        try {
+            const url = mode ? `/api/sessions/leaderboard?mode=${encodeURIComponent(mode)}` : "/api/sessions/leaderboard";
+            const rows = await apiFetch(url);
+            els.leaderboardBody.innerHTML = "";
+            if (!rows.length) {
+                const tr = document.createElement("tr");
+                const td = document.createElement("td");
+                td.colSpan = 6;
+                td.textContent = "Chưa có lượt chơi nào ghi điểm.";
+                tr.appendChild(td);
+                els.leaderboardBody.appendChild(tr);
+                return;
+            }
+            for (const row of rows) {
+                const tr = document.createElement("tr");
+                const rankTd = document.createElement("td");
+                rankTd.textContent = `#${row.rank}`;
+                const nameTd = document.createElement("td");
+                nameTd.textContent = row.displayName;
+                const modeTd = document.createElement("td");
+                modeTd.textContent = MODE_LABELS[row.mode] || row.mode;
+                const diffTd = document.createElement("td");
+                diffTd.textContent = DIFF_MODE_LABELS[row.difficultyMode] || row.difficultyMode;
+                const streakTd = document.createElement("td");
+                streakTd.textContent = String(row.maxStreak);
+                const scoreTd = document.createElement("td");
+                scoreTd.textContent = String(row.totalScore);
+                scoreTd.className = "score-value";
+                tr.append(rankTd, nameTd, modeTd, diffTd, streakTd, scoreTd);
+                els.leaderboardBody.appendChild(tr);
+            }
+        } catch (err) {
+            showToast(err.message);
+        }
+    }
+
+    els.leaderboardBtn.addEventListener("click", async () => {
+        stopTimer();
+        switchView("leaderboard");
+        await loadLeaderboard("");
+    });
+
+    els.closeLeaderboardBtn.addEventListener("click", async () => {
+        await initLobby();
+    });
+
+    els.leaderboardFilterBar.querySelectorAll(".diff-pill").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            els.leaderboardFilterBar.querySelectorAll(".diff-pill").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            await loadLeaderboard(btn.dataset.lbMode || "");
+        });
     });
 
     els.adminToggleBtn.addEventListener("click", async () => {
