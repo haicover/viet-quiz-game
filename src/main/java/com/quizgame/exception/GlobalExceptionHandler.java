@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
@@ -61,6 +62,20 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return buildResponse(HttpStatus.CONFLICT, "Game Rule Violation", ex.getMessage(), request.getRequestURI());
+    }
+
+    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, jakarta.persistence.OptimisticLockException.class})
+    public ResponseEntity<ErrorResponse> handleOptimisticLock(
+            Exception ex,
+            HttpServletRequest request
+    ) {
+        log.debug("Optimistic locking conflict on path={}", request.getRequestURI());
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "Conflict",
+                "Có người vừa thao tác nhanh hơn bạn, vui lòng thử lại nhé!",
+                request.getRequestURI()
+        );
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

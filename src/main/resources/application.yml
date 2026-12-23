@@ -19,7 +19,7 @@ spring:
       write-dates-as-timestamps: false
 
 server:
-  port: ${SERVER_PORT:8080}
+  port: ${PORT:${SERVER_PORT:8080}}
   servlet:
     session:
       cookie:
@@ -30,3 +30,9 @@ app:
   bootstrap:
     admin-username: ${ADMIN_BOOTSTRAP_USERNAME:}
     admin-password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+  family:
+    title: ${FAMILY_TITLE:Nhà Mình Vui}
+    pin: ${FAMILY_PIN:}
+    invite-token: ${FAMILY_INVITE_TOKEN:}
+    require-invite-token: ${FAMILY_REQUIRE_INVITE_TOKEN:false}
+    trust-forwarded-headers: ${FAMILY_TRUST_FORWARDED_HEADERS:false}

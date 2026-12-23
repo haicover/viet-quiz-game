@@ -11,6 +11,8 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
 
     List<Question> findByTypeAndActiveTrueOrderByCodeAsc(QuestionType type);
 
+    List<Question> findByTypeAndTopicCodeAndActiveTrueOrderByCodeAsc(QuestionType type, String topicCode);
+
     long countByTypeAndActiveTrue(QuestionType type);
 
     Optional<Question> findByCode(String code);

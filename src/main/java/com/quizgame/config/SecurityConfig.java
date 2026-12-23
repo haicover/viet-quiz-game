@@ -58,15 +58,23 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/",
                                 "/index.html",
+                                "/admin.html",
+                                "/robots.txt",
                                 "/css/**",
                                 "/js/**",
                                 "/images/**",
+                                "/templates/**",
                                 "/api/health",
                                 "/api/auth/login",
-                                "/api/auth/logout"
+                                "/api/auth/logout",
+                                "/api/family/status",
+                                "/api/family/enter",
+                                "/api/family/leave"
                         ).permitAll()
+                        .requestMatchers("/ws/**").hasAnyRole("PLAYER", "FAMILY", "ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .anyRequest().authenticated()
+                        .requestMatchers("/api/family/**", "/api/rooms/**").hasAnyRole("PLAYER", "FAMILY", "ADMIN")
+                        .anyRequest().hasAnyRole("PLAYER", "FAMILY", "ADMIN")
                 )
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, authEx) ->

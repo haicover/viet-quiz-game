@@ -1,901 +1,1490 @@
 (() => {
-    const MODE_LABELS = {
-        FILL_BLANK: "Ca dao, tục ngữ",
-        WORD_ARRANGEMENT: "Sắp xếp chữ cái",
-        IMAGE_GUESS: "Nhìn hình đoán chữ",
-        MULTIPLE_CHOICE: "Đố mẹo 4 lựa chọn"
-    };
+  "use strict";
 
-    const DIFF_LABELS = {
-        EASY: "Dễ (x1.0)",
-        MEDIUM: "Trung bình (x1.2)",
-        HARD: "Khó (x1.5)",
-        SPECIAL: "Đặc biệt (x2.0)"
-    };
+  const state = {
+    selectedAvatar: "😀",
+    selectedTopic: "ALL",
+    catalog: null,
+    user: null,
+    currentRoom: null,
+    milState: null,
+    igState: null,
+    vtvState: null,
+    vtvChosenIdx: [],
+    vtvTimerId: null,
+    nncState: null,
+    nncTimerId: null,
+    cnState: null,
+    cnWheelAngle: 0,
+    cnSpinAnimId: null,
+    soundEnabled: true,
+    ws: null,
+    wsReconnectTimer: null,
+    inviteToken: new URLSearchParams(window.location.search).get("k") || ""
+  };
 
-    const DIFF_MODE_LABELS = {
-        ALL: "Hỗn hợp",
-        EASY: "Dễ",
-        MEDIUM: "Trung bình",
-        HARD: "Khó",
-        TOWER: "Leo tháp"
-    };
+  // ---- Lightweight Web Audio API sound effects (zero external files) ----
+  let audioCtx = null;
+  function playTone(freq, duration, type = "sine", volume = 0.08) {
+    if (!state.soundEnabled) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      gain.gain.value = volume;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+      osc.stop(audioCtx.currentTime + duration);
+    } catch (_) {}
+  }
 
-    const els = {
-        healthBadge: document.getElementById("healthBadge"),
-        soundToggleBtn: document.getElementById("soundToggleBtn"),
-        userBadge: document.getElementById("userBadge"),
-        leaderboardBtn: document.getElementById("leaderboardBtn"),
-        adminToggleBtn: document.getElementById("adminToggleBtn"),
-        logoutBtn: document.getElementById("logoutBtn"),
-        loginView: document.getElementById("loginView"),
-        loginForm: document.getElementById("loginForm"),
-        loginUsername: document.getElementById("loginUsername"),
-        loginPassword: document.getElementById("loginPassword"),
-        lobbyView: document.getElementById("lobbyView"),
-        gameView: document.getElementById("gameView"),
-        summaryView: document.getElementById("summaryView"),
-        leaderboardView: document.getElementById("leaderboardView"),
-        closeLeaderboardBtn: document.getElementById("closeLeaderboardBtn"),
-        leaderboardFilterBar: document.getElementById("leaderboardFilterBar"),
-        leaderboardBody: document.getElementById("leaderboardBody"),
-        adminView: document.getElementById("adminView"),
-        closeAdminBtn: document.getElementById("closeAdminBtn"),
-        createUserForm: document.getElementById("createUserForm"),
-        newUsername: document.getElementById("newUsername"),
-        newDisplayName: document.getElementById("newDisplayName"),
-        newPassword: document.getElementById("newPassword"),
-        newRole: document.getElementById("newRole"),
-        csvImportForm: document.getElementById("csvImportForm"),
-        csvFileInput: document.getElementById("csvFileInput"),
-        csvImportResult: document.getElementById("csvImportResult"),
-        adminQuestionsBody: document.getElementById("adminQuestionsBody"),
-        auditLogList: document.getElementById("auditLogList"),
-        modeGrid: document.getElementById("modeGrid"),
-        difficultyBar: document.getElementById("difficultyBar"),
-        levelBar: document.getElementById("levelBar"),
-        questionDiffBadge: document.getElementById("questionDiffBadge"),
-        lifelineBadge: document.getElementById("lifelineBadge"),
-        streakBadge: document.getElementById("streakBadge"),
-        btnHint: document.getElementById("btnHint"),
-        btnFifty: document.getElementById("btnFifty"),
-        btnPoll: document.getElementById("btnPoll"),
-        btnExtraTime: document.getElementById("btnExtraTime"),
-        btnSkipQuestion: document.getElementById("btnSkipQuestion"),
-        hintBox: document.getElementById("hintBox"),
-        pollBox: document.getElementById("pollBox"),
-        hudMode: document.getElementById("hudMode"),
-        hudProgress: document.getElementById("hudProgress"),
-        hudScore: document.getElementById("hudScore"),
-        hudTimer: document.getElementById("hudTimer"),
-        timerBox: document.querySelector(".timer-box"),
-        timerBar: document.getElementById("timerBar"),
-        questionPrompt: document.getElementById("questionPrompt"),
-        scrambleBox: document.getElementById("scrambleBox"),
-        scrambleText: document.getElementById("scrambleText"),
-        imageBox: document.getElementById("imageBox"),
-        answerMaskBox: document.getElementById("answerMaskBox"),
-        imageLoadingNotice: document.getElementById("imageLoadingNotice"),
-        questionImage: document.getElementById("questionImage"),
-        textAnswerForm: document.getElementById("textAnswerForm"),
-        answerInput: document.getElementById("answerInput"),
-        submitTextBtn: document.getElementById("submitTextBtn"),
-        choicesGrid: document.getElementById("choicesGrid"),
-        feedbackBox: document.getElementById("feedbackBox"),
-        feedbackTitle: document.getElementById("feedbackTitle"),
-        feedbackAnswer: document.getElementById("feedbackAnswer"),
-        feedbackExplanation: document.getElementById("feedbackExplanation"),
-        abandonBtn: document.getElementById("abandonBtn"),
-        nextBtn: document.getElementById("nextBtn"),
-        summaryStatusBadge: document.getElementById("summaryStatusBadge"),
-        summaryScore: document.getElementById("summaryScore"),
-        summaryCount: document.getElementById("summaryCount"),
-        summaryReplacements: document.getElementById("summaryReplacements"),
-        backLobbyBtn: document.getElementById("backLobbyBtn"),
-        toast: document.getElementById("toast")
-    };
+  function sfxCorrect() {
+    playTone(523.25, 0.14, "triangle", 0.09);
+    setTimeout(() => playTone(659.25, 0.14, "triangle", 0.09), 90);
+    setTimeout(() => playTone(783.99, 0.25, "triangle", 0.1), 180);
+  }
+  function sfxWrong() {
+    playTone(220, 0.22, "sawtooth", 0.07);
+    setTimeout(() => playTone(165, 0.3, "sawtooth", 0.06), 140);
+  }
+  function sfxClick() {
+    playTone(620, 0.06, "sine", 0.05);
+  }
+  function sfxTick() {
+    playTone(900, 0.035, "square", 0.03);
+  }
+  function sfxWheelTick() {
+    playTone(540, 0.03, "triangle", 0.045);
+  }
+  function sfxTimeUp() {
+    playTone(440, 0.18, "sawtooth", 0.07);
+    setTimeout(() => playTone(330, 0.28, "sawtooth", 0.07), 160);
+  }
 
-    let currentUser = null;
-    let currentState = null;
-    let selectedDifficultyMode = "ALL";
-    let selectedTargetLevel = null;
-    let clockOffsetMs = 0;
-    let timerInterval = null;
-    let isSubmitting = false;
-    let expiredSyncTriggered = false;
-    let isImeComposing = false;
-    let lastTickSecond = null;
-    let lastPlayedFeedbackKey = null;
-    let soundEnabled = localStorage.getItem("quiz_sound_enabled") !== "false";
-    let audioCtx = null;
+  const $ = (id) => document.getElementById(id);
 
-    function getAudioCtx() {
-        if (!soundEnabled) return null;
-        if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
-            const Ctx = window.AudioContext || window.webkitAudioContext;
-            audioCtx = new Ctx();
-        }
-        if (audioCtx && audioCtx.state === "suspended") {
-            audioCtx.resume().catch(() => {});
-        }
-        return audioCtx;
+  function esc(raw) {
+    return String(raw ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  const ROOM_STORAGE_KEY = "nmv_room_code";
+
+  function saveActiveRoomCode(roomCode) {
+    try {
+      if (roomCode) {
+        sessionStorage.setItem(ROOM_STORAGE_KEY, roomCode);
+        const url = new URL(window.location.href);
+        url.searchParams.set("room", roomCode);
+        window.history.replaceState({}, "", url.toString());
+      } else {
+        sessionStorage.removeItem(ROOM_STORAGE_KEY);
+        const url = new URL(window.location.href);
+        url.searchParams.delete("room");
+        window.history.replaceState({}, "", url.toString());
+      }
+    } catch (_) {}
+  }
+
+  function getSavedRoomCode() {
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get("room");
+      if (fromUrl && fromUrl.trim()) return fromUrl.trim().toUpperCase();
+      const fromSession = sessionStorage.getItem(ROOM_STORAGE_KEY);
+      if (fromSession && fromSession.trim()) return fromSession.trim().toUpperCase();
+    } catch (_) {}
+    return "";
+  }
+
+  function clearGameTimers() {
+    if (state.vtvTimerId) {
+      clearInterval(state.vtvTimerId);
+      state.vtvTimerId = null;
     }
-
-    function playTone(freq, durationSec, type = "sine", gainVal = 0.08, delaySec = 0) {
-        const ctx = getAudioCtx();
-        if (!ctx) return;
-        const now = ctx.currentTime + delaySec;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(gainVal, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + durationSec);
+    if (state.nncTimerId) {
+      clearInterval(state.nncTimerId);
+      state.nncTimerId = null;
     }
-
-    const SoundFX = {
-        tick: () => playTone(880, 0.06, "triangle", 0.04),
-        correct: () => {
-            playTone(523.25, 0.12, "sine", 0.08, 0);
-            playTone(659.25, 0.16, "sine", 0.08, 0.09);
-        },
-        streak: () => {
-            playTone(523.25, 0.1, "triangle", 0.08, 0);
-            playTone(659.25, 0.1, "triangle", 0.08, 0.08);
-            playTone(783.99, 0.22, "triangle", 0.09, 0.16);
-        },
-        wrong: () => {
-            playTone(220, 0.18, "sawtooth", 0.06, 0);
-            playTone(165, 0.22, "sawtooth", 0.06, 0.12);
-        }
-    };
-
-    function updateSoundButton() {
-        els.soundToggleBtn.textContent = soundEnabled ? "Âm thanh: Bật" : "Âm thanh: Tắt";
+    if (state.cnSpinAnimId) {
+      cancelAnimationFrame(state.cnSpinAnimId);
+      state.cnSpinAnimId = null;
     }
-    updateSoundButton();
+  }
 
-    els.soundToggleBtn.addEventListener("click", () => {
-        soundEnabled = !soundEnabled;
-        localStorage.setItem("quiz_sound_enabled", String(soundEnabled));
-        updateSoundButton();
-        if (soundEnabled) SoundFX.tick();
+  async function exitToLobby(skipConfirm = false) {
+    const inActiveGame = ["millionaireView", "imageGuessView", "vtvView", "nhanhView", "cnView"]
+      .some((id) => !$(id).classList.contains("hidden"));
+    if (!skipConfirm && inActiveGame) {
+      if (!window.confirm("Bạn chắc chắn muốn rời ván chơi và quay về sảnh?")) return;
+    }
+    const code = state.currentRoom && state.currentRoom.roomCode;
+    clearGameTimers();
+    disconnectSocket();
+    saveActiveRoomCode("");
+    state.currentRoom = null;
+    state.milState = null;
+    state.igState = null;
+    state.vtvState = null;
+    state.vtvChosenIdx = [];
+    state.nncState = null;
+    state.cnState = null;
+    if (code) {
+      await api(`/api/rooms/${encodeURIComponent(code)}/leave`, { method: "POST" }).catch(() => {});
+    }
+    showView("lobbyView");
+    loadFamilyHistory();
+  }
+
+  function buildInviteUrl(roomCode) {
+    const url = new URL(window.location.origin + "/");
+    url.searchParams.set("room", roomCode);
+    if (state.inviteToken) url.searchParams.set("k", state.inviteToken);
+    return url.toString();
+  }
+
+  function showView(viewId) {
+    ["gateView", "lobbyView", "roomView", "millionaireView", "imageGuessView", "vtvView", "nhanhView", "cnView"].forEach((id) => {
+      $(id).classList.toggle("hidden", id !== viewId);
     });
+    $("topbar").classList.toggle("hidden", viewId === "gateView");
+  }
 
-    async function apiFetch(url, options = {}) {
-        const response = await fetch(url, {
-            headers: { "Content-Type": "application/json" },
-            ...options
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-            throw new Error(data.message || "Có lỗi xảy ra khi gọi máy chủ");
-        }
-        return data;
+  function formatVnd(amount) {
+    return (Number(amount || 0)).toLocaleString("vi-VN") + " đ";
+  }
+
+  function showError(elId, message) {
+    const el = $(elId);
+    if (!message) {
+      el.textContent = "";
+      el.classList.add("hidden");
+      return;
     }
+    el.textContent = message;
+    el.classList.remove("hidden");
+  }
 
-    function showToast(message) {
-        els.toast.textContent = message;
-        els.toast.classList.remove("hidden");
-        setTimeout(() => els.toast.classList.add("hidden"), 4000);
+  async function api(path, options = {}) {
+    const res = await fetch(path, {
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options
+    });
+    if (res.status === 204) return null;
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!res.ok) {
+      throw new Error((data && data.message) || "Có lỗi xảy ra, vui lòng thử lại");
     }
+    return data;
+  }
 
-    function switchView(viewName) {
-        els.loginView.classList.toggle("hidden", viewName !== "login");
-        els.lobbyView.classList.toggle("hidden", viewName !== "lobby");
-        els.gameView.classList.toggle("hidden", viewName !== "game");
-        els.summaryView.classList.toggle("hidden", viewName !== "summary");
-        els.leaderboardView.classList.toggle("hidden", viewName !== "leaderboard");
-        els.adminView.classList.toggle("hidden", viewName !== "admin");
-    }
+  // ---- Minimal STOMP 1.2 client over native WebSocket (no external CDN needed) ----
+  function connectRoomSocket(roomCode) {
+    disconnectSocket();
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const url = `${proto}//${window.location.host}/ws`;
+    setWsBadge("Đang kết nối...", false);
 
-    function updateUserChrome(user) {
-        currentUser = user;
-        if (user) {
-            els.userBadge.textContent = `${user.displayName} (${user.role})`;
-            els.userBadge.classList.remove("hidden");
-            els.leaderboardBtn.classList.remove("hidden");
-            els.logoutBtn.classList.remove("hidden");
-            els.adminToggleBtn.classList.toggle("hidden", user.role !== "ADMIN");
-        } else {
-            els.userBadge.classList.add("hidden");
-            els.leaderboardBtn.classList.add("hidden");
-            els.logoutBtn.classList.add("hidden");
-            els.adminToggleBtn.classList.add("hidden");
-        }
-    }
+    const ws = new WebSocket(url);
+    state.ws = ws;
 
-    function stopTimer() {
-        if (timerInterval) {
-            clearInterval(timerInterval);
-            timerInterval = null;
-        }
-    }
+    ws.onopen = () => {
+      ws.send("CONNECT\naccept-version:1.2\nhost:" + window.location.host + "\n\n\0");
+    };
 
-    function syncClockOffset(serverTimeUtc) {
-        if (!serverTimeUtc) return;
-        clockOffsetMs = Date.parse(serverTimeUtc) - Date.now();
-    }
-
-    function estimatedServerNowMs() {
-        return Date.now() + clockOffsetMs;
-    }
-
-    function startCountdown(question) {
-        stopTimer();
-        expiredSyncTriggered = false;
-        lastTickSecond = null;
-
-        if (!question || question.status !== "ACTIVE" || !question.deadline) {
-            els.hudTimer.textContent = question && question.status === "WAITING" ? "Chờ hình" : "0s";
-            els.timerBar.style.width = "100%";
-            els.timerBox.classList.remove("urgent");
-            return;
-        }
-
-        const deadlineMs = Date.parse(question.deadline);
-        const totalMs = (question.totalSeconds || 30) * 1000;
-
-        const tick = async () => {
-            const remainingMs = Math.max(0, deadlineMs - estimatedServerNowMs());
-            const remainingSec = Math.ceil(remainingMs / 1000);
-            els.hudTimer.textContent = `${remainingSec}s`;
-            const pct = Math.max(0, Math.min(100, (remainingMs / totalMs) * 100));
-            els.timerBar.style.width = `${pct}%`;
-            els.timerBox.classList.toggle("urgent", remainingSec <= 5);
-
-            if (remainingSec > 0 && remainingSec <= 5 && remainingSec !== lastTickSecond) {
-                lastTickSecond = remainingSec;
-                SoundFX.tick();
+    ws.onmessage = (event) => {
+      const frames = event.data.split("\0");
+      for (const raw of frames) {
+        if (!raw || raw === "\n") continue;
+        if (raw.startsWith("CONNECTED")) {
+          setWsBadge("● Trực tuyến", true);
+          ws.send(`SUBSCRIBE\nid:room-sub\ndestination:/topic/room/${roomCode}\n\n\0`);
+          ws.send(`SUBSCRIBE\nid:mil-sub\ndestination:/topic/room/${roomCode}/millionaire\n\n\0`);
+          ws.send(`SUBSCRIBE\nid:ig-sub\ndestination:/topic/room/${roomCode}/image-guess\n\n\0`);
+          ws.send(`SUBSCRIBE\nid:vtv-sub\ndestination:/topic/room/${roomCode}/vua-tieng-viet\n\n\0`);
+          ws.send(`SUBSCRIBE\nid:nnc-sub\ndestination:/topic/room/${roomCode}/nhanh-nhu-chop\n\n\0`);
+          ws.send(`SUBSCRIBE\nid:cn-sub\ndestination:/topic/room/${roomCode}/chiec-non\n\n\0`);
+        } else if (raw.startsWith("MESSAGE")) {
+          const splitIdx = raw.indexOf("\n\n");
+          if (splitIdx !== -1) {
+            try {
+              const payload = JSON.parse(raw.slice(splitIdx + 2));
+              if (raw.includes(`/topic/room/${roomCode}/millionaire`)) {
+                const isHost = state.currentRoom && state.currentRoom.selfPlayerId === state.currentRoom.hostPlayerId;
+                state.milState = { ...payload, isHostOrActivePlayer: isHost };
+                renderMillionaire(state.milState);
+                showView("millionaireView");
+              } else if (raw.includes(`/topic/room/${roomCode}/image-guess`)) {
+                const isHost = state.currentRoom && state.currentRoom.selfPlayerId === state.currentRoom.hostPlayerId;
+                state.igState = { ...payload, isHost };
+                renderImageGuess(state.igState);
+                showView("imageGuessView");
+              } else if (raw.includes(`/topic/room/${roomCode}/vua-tieng-viet`)) {
+                const isHost = state.currentRoom && state.currentRoom.selfPlayerId === state.currentRoom.hostPlayerId;
+                const qChanged = !state.vtvState || state.vtvState.roundNumber !== payload.roundNumber || state.vtvState.questionIndex !== payload.questionIndex;
+                if (qChanged) state.vtvChosenIdx = [];
+                state.vtvState = { ...payload, isHost };
+                renderVtv(state.vtvState);
+                showView("vtvView");
+              } else if (raw.includes(`/topic/room/${roomCode}/nhanh-nhu-chop`)) {
+                const isHost = state.currentRoom && state.currentRoom.selfPlayerId === state.currentRoom.hostPlayerId;
+                const myNick = state.user && state.user.nickname;
+                const isMyTurn = isHost || (myNick && payload.activePlayerNickname === myNick);
+                state.nncState = { ...payload, isHost, isMyTurn };
+                renderNhanh(state.nncState);
+                showView("nhanhView");
+              } else if (raw.includes(`/topic/room/${roomCode}/chiec-non`)) {
+                const selfId = state.currentRoom && state.currentRoom.selfPlayerId;
+                const isHost = state.currentRoom && selfId === state.currentRoom.hostPlayerId;
+                state.cnState = { ...payload, isHost, isMyTurn: selfId && selfId === payload.activePlayerId };
+                renderChiecNon(state.cnState);
+                showView("cnView");
+              } else {
+                const selfId = state.currentRoom ? state.currentRoom.selfPlayerId : null;
+                state.currentRoom = { ...payload, selfPlayerId: selfId || payload.selfPlayerId };
+                if (state.currentRoom.status === "IN_PROGRESS" && state.currentRoom.gameMode === "MILLIONAIRE") {
+                  loadMillionaireState(roomCode);
+                } else if (state.currentRoom.status === "IN_PROGRESS" && state.currentRoom.gameMode === "IMAGE_GUESS") {
+                  loadImageGuessState(roomCode);
+                } else if (state.currentRoom.status === "IN_PROGRESS" && state.currentRoom.gameMode === "VUA_TIENG_VIET") {
+                  loadVtvState(roomCode);
+                } else if (state.currentRoom.status === "IN_PROGRESS" && state.currentRoom.gameMode === "NHANH_NHU_CHOP") {
+                  loadNhanhState(roomCode);
+                } else if (state.currentRoom.status === "IN_PROGRESS" && state.currentRoom.gameMode === "CHIEC_NON_KY_DIEU") {
+                  loadChiecNonState(roomCode);
+                } else {
+                  renderRoom(state.currentRoom);
+                }
+              }
+            } catch (err) {
+              console.error("Failed to parse STOMP room update", err);
             }
+          }
+        }
+      }
+    };
 
-            if (remainingMs <= 0 && !expiredSyncTriggered) {
-                expiredSyncTriggered = true;
-                stopTimer();
-                // Allow server grace window to settle before polling state
-                setTimeout(async () => {
-                    if (!currentState || currentState.status !== "IN_PROGRESS") return;
-                    try {
-                        const updated = await apiFetch(`/api/sessions/${currentState.gameSessionId}`);
-                        renderState(updated);
-                    } catch (err) {
-                        showToast(err.message);
-                    }
-                }, 1150);
-            }
+    ws.onclose = () => {
+      if (state.currentRoom && state.currentRoom.roomCode === roomCode) {
+        setWsBadge("Mất kết nối — thử lại...", false);
+        state.wsReconnectTimer = setTimeout(() => connectRoomSocket(roomCode), 2500);
+      }
+    };
+
+    ws.onerror = () => ws.close();
+  }
+
+  function disconnectSocket() {
+    if (state.wsReconnectTimer) {
+      clearTimeout(state.wsReconnectTimer);
+      state.wsReconnectTimer = null;
+    }
+    if (state.ws) {
+      const ws = state.ws;
+      state.ws = null;
+      try {
+        ws.close();
+      } catch (_) {
+        // ignore
+      }
+    }
+  }
+
+  function setWsBadge(text, live) {
+    const badge = $("wsBadge");
+    badge.textContent = text;
+    badge.className = "ws-badge " + (live ? "ws-live" : "ws-connecting");
+  }
+
+  // ---- Catalog & Lobby Rendering ----
+  async function loadCatalogAndShowLobby() {
+    const catalog = await api("/api/family/catalog");
+    state.catalog = catalog;
+    $("brandTitle").textContent = catalog.familyTitle;
+    $("gateTitle").textContent = catalog.familyTitle;
+
+    renderTopicChips();
+    renderGameCards();
+    populateRoomTopicSelect();
+    loadFamilyHistory();
+    showView("lobbyView");
+  }
+
+  async function loadFamilyHistory() {
+    const list = $("familyHistoryList");
+    if (!list) return;
+    try {
+      const items = await api("/api/family/history");
+      list.innerHTML = "";
+      if (!items || !items.length) {
+        list.innerHTML = `<li class="hint">Chưa có trận nào kết thúc. Cùng cả nhà chơi ván đầu tiên nhé!</li>`;
+        return;
+      }
+      const modeNames = {
+        MILLIONAIRE: "🏆 Ai là triệu phú",
+        IMAGE_GUESS: "🖼️ Nhìn hình bắt chữ",
+        VUA_TIENG_VIET: "📚 Vua Tiếng Việt",
+        NHANH_NHU_CHOP: "⚡ Nhanh như chớp",
+        CHIEC_NON_KY_DIEU: "🎡 Chiếc nón kỳ diệu"
+      };
+      items.forEach((h) => {
+        const li = document.createElement("li");
+        li.className = "player-item";
+        const gameLabel = modeNames[h.gameMode] || h.gameMode;
+        const scoreLabel = h.gameMode === "MILLIONAIRE" ? formatVnd(h.winnerScore) : `${h.winnerScore} đ`;
+        li.innerHTML = `
+          <div class="player-info"><span>${esc(gameLabel)}</span><span>·</span><strong>${esc(h.winnerNickname || "Cả nhà")}</strong></div>
+          <span style="color:var(--gold-strong);font-weight:700;">${esc(scoreLabel)}</span>
+        `;
+        list.appendChild(li);
+      });
+    } catch (_) {
+      list.innerHTML = `<li class="hint">Chưa tải được Bảng Vàng.</li>`;
+    }
+  }
+
+  function renderTopicChips() {
+    const container = $("topicChips");
+    container.innerHTML = "";
+    const allChip = document.createElement("button");
+    allChip.type = "button";
+    allChip.className = "chip" + (state.selectedTopic === "ALL" ? " active" : "");
+    allChip.textContent = "🇻🇳 Tất cả chủ đề Việt Nam";
+    allChip.onclick = () => {
+      state.selectedTopic = "ALL";
+      renderTopicChips();
+    };
+    container.appendChild(allChip);
+
+    for (const topic of state.catalog.topics) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip" + (state.selectedTopic === topic.code ? " active" : "");
+      chip.textContent = `${topic.icon} ${topic.name}`;
+      chip.onclick = () => {
+        state.selectedTopic = topic.code;
+        renderTopicChips();
+      };
+      container.appendChild(chip);
+    }
+  }
+
+  function renderGameCards() {
+    const grid = $("gamesGrid");
+    grid.innerHTML = "";
+    for (const game of state.catalog.games) {
+      const card = document.createElement("article");
+      card.className = "game-card";
+      card.innerHTML = `
+        <div>
+          <div class="game-card-top">
+            <span class="game-icon" aria-hidden="true">${esc(game.icon)}</span>
+            <div>
+              <h3>${esc(game.title)}</h3>
+              <p>${esc(game.description)}</p>
+            </div>
+          </div>
+          <div style="margin-top:12px;"><span class="game-badge">${esc(game.badge)}</span></div>
+        </div>
+        <button type="button" class="btn btn-primary btn-block">Tạo phòng chơi ngay</button>
+      `;
+      card.querySelector("button").onclick = () => createRoom(game.code);
+      grid.appendChild(card);
+    }
+  }
+
+  function populateRoomTopicSelect() {
+    const sel = $("roomTopicSelect");
+    sel.innerHTML = `<option value="ALL">🇻🇳 Tất cả chủ đề Việt Nam</option>`;
+    for (const topic of state.catalog.topics) {
+      const opt = document.createElement("option");
+      opt.value = topic.code;
+      opt.textContent = `${topic.icon} ${topic.name}`;
+      sel.appendChild(opt);
+    }
+  }
+
+  function topicLabel(code) {
+    if (!code || code === "ALL") return "Tất cả chủ đề Việt Nam";
+    const found = state.catalog && state.catalog.topics.find((t) => t.code === code);
+    return found ? `${found.icon} ${found.name}` : code;
+  }
+
+  // ---- Room Actions ----
+  async function createRoom(gameMode) {
+    showError("lobbyError", "");
+    try {
+      const room = await api("/api/rooms", {
+        method: "POST",
+        body: JSON.stringify({
+          gameMode,
+          variant: "QUICK",
+          topicFilter: state.selectedTopic
+        })
+      });
+      enterRoomView(room);
+    } catch (err) {
+      showError("lobbyError", err.message);
+    }
+  }
+
+  async function joinRoomByCode(code) {
+    showError("lobbyError", "");
+    try {
+      const room = await api(`/api/rooms/${encodeURIComponent(code.trim().toUpperCase())}/join`, {
+        method: "POST",
+        body: JSON.stringify({})
+      });
+      enterRoomView(room);
+    } catch (err) {
+      showError("lobbyError", err.message);
+    }
+  }
+
+  function enterRoomView(room) {
+    state.currentRoom = room;
+    saveActiveRoomCode(room.roomCode);
+    const qrPanel = $("qrPanel");
+    if (qrPanel) qrPanel.classList.add("hidden");
+    connectRoomSocket(room.roomCode);
+    if (room.status === "IN_PROGRESS" && room.gameMode === "MILLIONAIRE") {
+      loadMillionaireState(room.roomCode);
+    } else if (room.status === "IN_PROGRESS" && room.gameMode === "IMAGE_GUESS") {
+      loadImageGuessState(room.roomCode);
+    } else if (room.status === "IN_PROGRESS" && room.gameMode === "VUA_TIENG_VIET") {
+      loadVtvState(room.roomCode);
+    } else if (room.status === "IN_PROGRESS" && room.gameMode === "NHANH_NHU_CHOP") {
+      loadNhanhState(room.roomCode);
+    } else if (room.status === "IN_PROGRESS" && room.gameMode === "CHIEC_NON_KY_DIEU") {
+      loadChiecNonState(room.roomCode);
+    } else {
+      renderRoom(room);
+      showView("roomView");
+    }
+  }
+
+  function renderRoom(room) {
+    $("roomGameIcon").textContent = room.gameIcon;
+    $("roomGameTitle").textContent = room.gameTitle;
+    $("roomCodeDisplay").textContent = room.roomCode;
+    $("roomVariantLabel").textContent = room.variant === "CLASSIC" ? "Bản chuẩn TV" : "Bản nhanh";
+    $("roomTopicLabel").textContent = topicLabel(room.topicFilter);
+    $("playerCount").textContent = room.players.length;
+
+    const isHost = room.selfPlayerId && room.selfPlayerId === room.hostPlayerId;
+    $("startRoomBtn").classList.toggle("hidden", !isHost || room.status === "IN_PROGRESS");
+    $("hostControls").classList.toggle("hidden", !isHost || room.status !== "LOBBY");
+    $("guestWaitNote").classList.toggle("hidden", isHost);
+    $("stagePlaceholder").classList.toggle("hidden", room.status !== "IN_PROGRESS");
+
+    $("roomStatusText").textContent = room.status === "IN_PROGRESS"
+      ? "Ván chơi đã bắt đầu!"
+      : "Đang chờ mọi người vào phòng...";
+
+    if ($("roomGameSelect")) $("roomGameSelect").value = room.gameMode;
+    $("variantSelect").value = room.variant;
+    $("roomTopicSelect").value = room.topicFilter;
+
+    const list = $("playerList");
+    list.innerHTML = "";
+    for (const p of room.players) {
+      const li = document.createElement("li");
+      li.className = "player-item" + (p.connected ? "" : " offline");
+      const roleText = p.role === "HOST" ? "👑 Chủ phòng" : (p.connected ? "Sẵn sàng" : "Tạm rời");
+      li.innerHTML = `
+        <div class="player-info">
+          <span>${esc(p.avatarEmoji)}</span>
+          <span>${esc(p.nickname)}${p.id === room.selfPlayerId ? " (Bạn)" : ""}</span>
+        </div>
+        <span class="player-role">${esc(roleText)}</span>
+      `;
+      if (isHost && p.id !== room.hostPlayerId) {
+        const kickBtn = document.createElement("button");
+        kickBtn.type = "button";
+        kickBtn.className = "kick-btn";
+        kickBtn.textContent = "Mời ra";
+        kickBtn.onclick = async () => {
+          try {
+            const updated = await api(`/api/rooms/${room.roomCode}/players/${p.id}`, { method: "DELETE" });
+            state.currentRoom = updated;
+            renderRoom(updated);
+          } catch (err) {
+            showError("roomError", err.message);
+          }
         };
-
-        tick();
-        timerInterval = setInterval(tick, 200);
+        li.querySelector(".player-role").appendChild(kickBtn);
+      }
+      list.appendChild(li);
     }
+  }
 
-    function renderState(state) {
-        currentState = state;
-        syncClockOffset(state.serverTimeUtc);
-
-        if (state.status !== "IN_PROGRESS" && (!state.currentQuestion || state.currentQuestion.status === "ANSWERED" || state.currentQuestion.status === "EXPIRED")) {
-            // Show summary when session ends and user isn't viewing last feedback, or after next
-            if (state.status === "ABANDONED" || !state.currentQuestion) {
-                renderSummary(state);
-                return;
-            }
-        }
-
-        switchView("game");
-        const modeText = MODE_LABELS[state.mode] || state.mode;
-        const diffModeText = DIFF_MODE_LABELS[state.difficultyMode] || "";
-        els.hudMode.textContent = diffModeText ? `${modeText} (${diffModeText})` : modeText;
-        els.hudProgress.textContent = `${Math.min(state.answeredCount + (state.currentQuestion && (state.currentQuestion.status === "ACTIVE" || state.currentQuestion.status === "WAITING") ? 1 : 0), state.totalQuestions)} / ${state.totalQuestions}`;
-        els.hudScore.textContent = String(state.totalScore);
-
-        const q = state.currentQuestion;
-        if (!q) {
-            renderSummary(state);
-            return;
-        }
-
-        const diffLabel = DIFF_LABELS[q.difficulty] || q.difficulty || "";
-        els.questionDiffBadge.textContent = q.level ? `${diffLabel} · Cấp ${q.level}` : diffLabel;
-        const remainingLifelines = Math.max(0, (state.maxLifelines || 2) - (state.lifelinesUsed || 0));
-        els.lifelineBadge.textContent = `Trợ giúp: ${remainingLifelines} / ${state.maxLifelines || 2}`;
-        if ((state.currentStreak || 0) >= 2) {
-            els.streakBadge.textContent = `Chuỗi: ${state.currentStreak} đúng liên tiếp`;
-            els.streakBadge.classList.remove("hidden");
-        } else {
-            els.streakBadge.classList.add("hidden");
-        }
-        els.questionPrompt.textContent = `Câu ${q.sequenceNo}: ${q.prompt}`;
-        els.scrambleBox.classList.add("hidden");
-        els.imageBox.classList.add("hidden");
-        els.answerMaskBox.classList.add("hidden");
-        els.textAnswerForm.classList.add("hidden");
-        els.choicesGrid.classList.add("hidden");
-        els.feedbackBox.classList.add("hidden");
-        els.nextBtn.classList.add("hidden");
-        els.hintBox.classList.add("hidden");
-        els.pollBox.classList.add("hidden");
-
-        const canUseLifeline = q.status === "ACTIVE" && remainingLifelines > 0 && !q.lifelineUsed;
-        const isMc = q.type === "MULTIPLE_CHOICE";
-        els.btnHint.classList.toggle("hidden", isMc);
-        els.btnFifty.classList.toggle("hidden", !isMc);
-        els.btnPoll.classList.toggle("hidden", !isMc);
-        els.btnHint.disabled = !canUseLifeline;
-        els.btnFifty.disabled = !canUseLifeline;
-        els.btnPoll.disabled = !canUseLifeline;
-        els.btnExtraTime.disabled = !canUseLifeline;
-        els.btnSkipQuestion.disabled = !canUseLifeline || Boolean(state.skipUsed);
-
-        if (q.hintDisplay) {
-            els.hintBox.textContent = q.hintDisplay;
-            els.hintBox.classList.remove("hidden");
-        }
-
-        if (q.audiencePoll && Object.keys(q.audiencePoll).length > 0) {
-            els.pollBox.innerHTML = "";
-            for (const [label, pct] of Object.entries(q.audiencePoll)) {
-                const row = document.createElement("div");
-                row.className = "poll-row";
-                const lbl = document.createElement("strong");
-                lbl.textContent = label;
-                const track = document.createElement("div");
-                track.className = "poll-track";
-                const fill = document.createElement("div");
-                fill.className = "poll-fill";
-                fill.style.width = `${pct}%`;
-                track.appendChild(fill);
-                const val = document.createElement("span");
-                val.textContent = `${pct}%`;
-                row.append(lbl, track, val);
-                els.pollBox.appendChild(row);
-            }
-            els.pollBox.classList.remove("hidden");
-        }
-
-        if (q.type === "WORD_ARRANGEMENT" && q.scrambledText) {
-            els.scrambleBox.classList.remove("hidden");
-            els.scrambleText.textContent = q.scrambledText;
-        }
-
-        if (q.type === "IMAGE_GUESS") {
-            renderImageStage(state, q);
-        }
-
-        if (q.answerMask) {
-            els.answerMaskBox.textContent = q.answerMask;
-            els.answerMaskBox.classList.remove("hidden");
-        }
-
-        const isOpen = q.status === "ACTIVE" || q.status === "WAITING";
-        const eliminatedSet = new Set(q.eliminatedChoices || []);
-        if (q.type === "MULTIPLE_CHOICE") {
-            els.choicesGrid.classList.remove("hidden");
-            els.choicesGrid.innerHTML = "";
-            for (const c of q.choices || []) {
-                const btn = document.createElement("button");
-                btn.type = "button";
-                const isEliminated = eliminatedSet.has(c.label);
-                btn.className = isEliminated ? "choice-btn eliminated" : "choice-btn";
-                btn.textContent = `${c.label}. ${c.text}`;
-                btn.disabled = q.status !== "ACTIVE" || isSubmitting || isEliminated;
-                btn.addEventListener("click", () => submitAnswer(c.label));
-                els.choicesGrid.appendChild(btn);
-            }
-        } else {
-            els.textAnswerForm.classList.remove("hidden");
-            els.answerInput.disabled = q.status !== "ACTIVE" || isSubmitting;
-            els.submitTextBtn.disabled = q.status !== "ACTIVE" || isSubmitting;
-            if (q.status === "ACTIVE") {
-                els.answerInput.focus();
-            }
-        }
-
-        if (!isOpen) {
-            stopTimer();
-            renderFeedback(state, q);
-        } else {
-            startCountdown(q);
-        }
+  async function updateRoomSettings() {
+    if (!state.currentRoom) return;
+    showError("roomError", "");
+    try {
+      const updated = await api(`/api/rooms/${state.currentRoom.roomCode}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          gameMode: $("roomGameSelect") ? $("roomGameSelect").value : state.currentRoom.gameMode,
+          variant: $("variantSelect").value,
+          topicFilter: $("roomTopicSelect").value
+        })
+      });
+      state.currentRoom = updated;
+      renderRoom(updated);
+    } catch (err) {
+      showError("roomError", err.message);
     }
+  }
 
-    function renderImageStage(state, q) {
-        els.imageBox.classList.remove("hidden");
-        els.questionImage.onload = null;
-        els.questionImage.onerror = null;
+  function showPodium(title, entries) {
+    const modal = $("podiumModal");
+    if (!modal) return;
+    $("podiumTitle").textContent = title;
+    const list = $("podiumList");
+    list.innerHTML = "";
+    (entries || []).slice(0, 3).forEach((e, idx) => {
+      const div = document.createElement("div");
+      div.className = "podium-item" + (idx === 0 ? " rank-1" : "");
+      const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : "🥉";
+      div.innerHTML = `<span>${medal} ${esc(e.avatar || "")} ${esc(e.name)}</span><span>${esc(e.scoreText)}</span>`;
+      list.appendChild(div);
+    });
+    modal.classList.remove("hidden");
+  }
 
-        if (q.status === "WAITING") {
-            els.imageLoadingNotice.textContent = "Đang tải hình... (chưa tính giờ)";
-            els.imageLoadingNotice.classList.remove("hidden");
-            els.questionImage.classList.add("hidden");
+  if ($("podiumCloseBtn")) {
+    $("podiumCloseBtn").addEventListener("click", () => $("podiumModal").classList.add("hidden"));
+  }
+  if ($("podiumBackLobbyBtn")) {
+    $("podiumBackLobbyBtn").addEventListener("click", async () => {
+      $("podiumModal").classList.add("hidden");
+      if (!state.currentRoom) return;
+      try {
+        const updated = await api(`/api/rooms/${state.currentRoom.roomCode}/return-lobby`, { method: "POST" });
+        state.currentRoom = updated;
+        renderRoom(updated);
+        showView("roomView");
+      } catch (err) {
+        showView("lobbyView");
+      }
+    });
+  }
+  if ($("roomGameSelect")) {
+    $("roomGameSelect").addEventListener("change", updateRoomSettings);
+  }
 
-            els.questionImage.onload = async () => {
-                els.imageLoadingNotice.classList.add("hidden");
-                els.questionImage.classList.remove("hidden");
-                try {
-                    const updated = await apiFetch(
-                        `/api/sessions/${state.gameSessionId}/questions/${q.questionInstanceId}/image-ready`,
-                        { method: "POST" }
-                    );
-                    renderState(updated);
-                } catch (err) {
-                    showToast(err.message);
-                }
-            };
+  // ---- Wire Events ----
+  document.querySelectorAll(".avatar-opt").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".avatar-opt").forEach((b) => b.classList.remove("selected"));
+      btn.classList.add("selected");
+      state.selectedAvatar = btn.dataset.avatar;
+    });
+  });
 
-            els.questionImage.onerror = async () => {
-                try {
-                    const updated = await apiFetch(
-                        `/api/sessions/${state.gameSessionId}/questions/${q.questionInstanceId}/image-failed`,
-                        { method: "POST" }
-                    );
-                    renderState(updated);
-                } catch (err) {
-                    showToast(err.message);
-                }
-            };
-
-            els.questionImage.src = q.imagePath;
-        } else {
-            els.imageLoadingNotice.classList.add("hidden");
-            els.questionImage.classList.remove("hidden");
-            if (els.questionImage.getAttribute("src") !== q.imagePath) {
-                els.questionImage.src = q.imagePath;
-            }
-        }
-    }
-
-    function renderFeedback(state, q) {
-        els.feedbackBox.classList.remove("hidden", "correct", "wrong");
-        const feedbackKey = `${q.questionInstanceId}:${q.status}`;
-        const shouldPlay = lastPlayedFeedbackKey !== feedbackKey;
-        lastPlayedFeedbackKey = feedbackKey;
-
-        if (q.status === "EXPIRED") {
-            els.feedbackBox.classList.add("wrong");
-            els.feedbackTitle.textContent = "Hết giờ! (+0 điểm)";
-            if (shouldPlay) SoundFX.wrong();
-        } else if (q.correct) {
-            els.feedbackBox.classList.add("correct");
-            const streakPart = q.streakBonus > 0 ? ` (gồm +${q.streakBonus} điểm chuỗi!)` : "";
-            els.feedbackTitle.textContent = `Chính xác! (+${q.scoreAwarded} điểm)${streakPart}`;
-            if (shouldPlay) {
-                if ((state.currentStreak || 0) >= 3) {
-                    SoundFX.streak();
-                } else {
-                    SoundFX.correct();
-                }
-            }
-        } else {
-            els.feedbackBox.classList.add("wrong");
-            els.feedbackTitle.textContent = "Chưa đúng! (+0 điểm)";
-            if (shouldPlay) SoundFX.wrong();
-        }
-
-        els.feedbackAnswer.textContent = q.correctAnswer ? `Đáp án đúng: ${q.correctAnswer}` : "";
-        els.feedbackExplanation.textContent = q.explanation || "";
-
-        els.nextBtn.classList.remove("hidden");
-        els.nextBtn.textContent = state.status === "COMPLETED" ? "Xem tổng kết" : "Câu tiếp theo";
-    }
-
-    function renderSummary(state) {
-        stopTimer();
-        switchView("summary");
-        els.summaryStatusBadge.textContent = state.status === "COMPLETED" ? "HOÀN THÀNH" : "ĐÃ DỪNG";
-        els.summaryScore.textContent = String(state.totalScore);
-        els.summaryCount.textContent = `${state.answeredCount} / ${state.totalQuestions}`;
-        els.summaryReplacements.textContent = `${state.imageReplacementsUsed} / ${state.maxImageReplacements}`;
-    }
-
-    async function startGame(mode) {
+  $("enterForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showError("gateError", "");
+    const btn = $("enterBtn");
+    btn.disabled = true;
+    try {
+      const status = await api("/api/family/enter", {
+        method: "POST",
+        body: JSON.stringify({
+          pin: $("pinInput").value.trim(),
+          nickname: $("nicknameInput").value.trim(),
+          avatarEmoji: state.selectedAvatar,
+          inviteToken: state.inviteToken
+        })
+      });
+      state.user = status;
+      $("userAvatar").textContent = status.avatarEmoji;
+      $("userName").textContent = status.nickname;
+      await loadCatalogAndShowLobby();
+      const pendingRoom = getSavedRoomCode();
+      if (pendingRoom) {
         try {
-            const state = await apiFetch("/api/sessions", {
-                method: "POST",
-                body: JSON.stringify({
-                    mode,
-                    difficultyMode: selectedDifficultyMode,
-                    targetLevel: selectedTargetLevel
-                })
+          const room = await api(`/api/rooms/${encodeURIComponent(pendingRoom)}/join`, {
+            method: "POST",
+            body: JSON.stringify({})
+          });
+          enterRoomView(room);
+        } catch (_) {
+          saveActiveRoomCode("");
+        }
+      }
+    } catch (err) {
+      showError("gateError", err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("leaveBtn").addEventListener("click", async () => {
+    clearGameTimers();
+    disconnectSocket();
+    saveActiveRoomCode("");
+    await api("/api/family/leave", { method: "POST" }).catch(() => {});
+    state.user = null;
+    state.currentRoom = null;
+    $("pinInput").value = "";
+    showView("gateView");
+  });
+
+  $("soundToggleBtn").addEventListener("click", () => {
+    state.soundEnabled = !state.soundEnabled;
+    $("soundToggleBtn").textContent = state.soundEnabled ? "🔊" : "🔇";
+    if (state.soundEnabled) sfxClick();
+  });
+
+  $("joinRoomForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const code = $("roomCodeInput").value.trim();
+    if (code) joinRoomByCode(code);
+  });
+
+  $("backToLobbyBtn").addEventListener("click", exitToLobby);
+
+  $("copyCodeBtn").addEventListener("click", async () => {
+    if (!state.currentRoom) return;
+    try {
+      await navigator.clipboard.writeText(state.currentRoom.roomCode);
+      $("copyCodeBtn").textContent = "✅ Đã chép mã!";
+      setTimeout(() => { $("copyCodeBtn").textContent = "📋 Sao chép mã"; }, 1800);
+    } catch (_) {
+      $("copyCodeBtn").textContent = state.currentRoom.roomCode;
+    }
+  });
+
+  $("copyLinkBtn").addEventListener("click", async () => {
+    if (!state.currentRoom) return;
+    const link = buildInviteUrl(state.currentRoom.roomCode);
+    try {
+      await navigator.clipboard.writeText(link);
+      $("copyLinkBtn").textContent = "✅ Đã chép link!";
+      setTimeout(() => { $("copyLinkBtn").textContent = "🔗 Chép link mời"; }, 1800);
+    } catch (_) {
+      window.prompt("Sao chép link mời gia đình:", link);
+    }
+  });
+
+  $("showQrBtn").addEventListener("click", () => {
+    if (!state.currentRoom) return;
+    const panel = $("qrPanel");
+    const willShow = panel.classList.contains("hidden");
+    if (willShow) {
+      const link = buildInviteUrl(state.currentRoom.roomCode);
+      $("qrImage").src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(link)}`;
+      $("qrLinkText").textContent = link;
+    }
+    panel.classList.toggle("hidden", !willShow);
+  });
+
+  $("startRoomBtn").addEventListener("click", async () => {
+    if (!state.currentRoom) return;
+    showError("roomError", "");
+    try {
+      if (state.currentRoom.gameMode === "MILLIONAIRE") {
+        const mil = await api(`/api/rooms/${state.currentRoom.roomCode}/millionaire/start`, { method: "POST" });
+        state.milState = mil;
+        renderMillionaire(mil);
+        showView("millionaireView");
+      } else if (state.currentRoom.gameMode === "IMAGE_GUESS") {
+        const ig = await api(`/api/rooms/${state.currentRoom.roomCode}/image-guess/start`, { method: "POST" });
+        state.igState = ig;
+        renderImageGuess(ig);
+        showView("imageGuessView");
+      } else if (state.currentRoom.gameMode === "VUA_TIENG_VIET") {
+        const vtv = await api(`/api/rooms/${state.currentRoom.roomCode}/vua-tieng-viet/start`, { method: "POST" });
+        state.vtvChosenIdx = [];
+        state.vtvState = vtv;
+        renderVtv(vtv);
+        showView("vtvView");
+      } else if (state.currentRoom.gameMode === "NHANH_NHU_CHOP") {
+        const nnc = await api(`/api/rooms/${state.currentRoom.roomCode}/nhanh-nhu-chop/start`, { method: "POST" });
+        state.nncState = nnc;
+        renderNhanh(nnc);
+        showView("nhanhView");
+      } else if (state.currentRoom.gameMode === "CHIEC_NON_KY_DIEU") {
+        const cn = await api(`/api/rooms/${state.currentRoom.roomCode}/chiec-non/start`, { method: "POST" });
+        state.cnState = cn;
+        renderChiecNon(cn);
+        showView("cnView");
+      } else {
+        const updated = await api(`/api/rooms/${state.currentRoom.roomCode}/start`, { method: "POST" });
+        state.currentRoom = updated;
+        renderRoom(updated);
+      }
+    } catch (err) {
+      showError("roomError", err.message);
+    }
+  });
+
+  // ---- Millionaire Stage Logic ----
+  async function loadMillionaireState(roomCode) {
+    try {
+      const mil = await api(`/api/rooms/${roomCode}/millionaire`);
+      state.milState = mil;
+      renderMillionaire(mil);
+      showView("millionaireView");
+    } catch (_) {
+      // Wait for host broadcast
+    }
+  }
+
+  function renderMillionaire(m) {
+    $("milRoomCode").textContent = m.roomCode;
+    $("milSafePrize").textContent = formatVnd(m.guaranteedPrize);
+    $("milQNum").textContent = m.currentIndex + 1;
+    $("milQTotal").textContent = m.totalQuestions;
+    $("milQPrize").textContent = formatVnd(m.prizeLadder[m.currentIndex]);
+    $("milQuestionText").textContent = m.questionText;
+
+    const active = m.isHostOrActivePlayer;
+    const isQuestion = m.phase === "QUESTION";
+
+    // Lifelines
+    $("ll5050").disabled = !active || !isQuestion || m.lifelines.fiftyFiftyUsed;
+    $("llPhone").disabled = !active || !isQuestion || m.lifelines.phoneFriendUsed;
+    $("llCompanion").disabled = !active || !isQuestion || m.lifelines.companionUsed;
+    $("llWise").disabled = !active || !isQuestion || m.lifelines.wisePanelUsed || !m.lifelines.wisePanelUnlocked;
+    $("llWise").title = m.lifelines.wisePanelUnlocked ? "" : "Mở từ câu số 6";
+    $("milWalkAwayBtn").disabled = !active || !isQuestion;
+
+    // Hint Banner
+    if (m.hintBanner) {
+      $("milHintBanner").textContent = m.hintBanner;
+      $("milHintBanner").classList.remove("hidden");
+    } else {
+      $("milHintBanner").classList.add("hidden");
+    }
+
+    // Audience Vote Bars
+    const showVote = m.audienceVote && (m.audienceVote.active || m.audienceVote.totalVotes > 0);
+    $("milVotePanel").classList.toggle("hidden", !showVote);
+    if (showVote) {
+      $("milVoteTotal").textContent = m.audienceVote.totalVotes === 100 && !m.audienceVote.active
+        ? "mô phỏng"
+        : m.audienceVote.totalVotes + " lượt";
+      const bars = $("milVoteBars");
+      bars.innerHTML = "";
+      ["A", "B", "C", "D"].forEach((lbl) => {
+        const pct = m.audienceVote.percentages[lbl] || 0;
+        const col = document.createElement("div");
+        col.className = "vote-bar-col";
+        col.innerHTML = `
+          <span>${pct}%</span>
+          <div class="vote-bar-track"><div class="vote-bar-fill" style="height:${pct}%"></div></div>
+          <strong>${lbl}</strong>
+        `;
+        bars.appendChild(col);
+      });
+      $("milAudienceButtons").classList.toggle("hidden", active || !m.audienceVote.active);
+    }
+
+    // Choices
+    const choicesWrap = $("milChoices");
+    choicesWrap.innerHTML = "";
+    m.choices.forEach((c) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mil-choice-btn";
+      if (c.eliminated) btn.classList.add("eliminated");
+      if (m.correctChoice && c.label === m.correctChoice) btn.classList.add("correct");
+      else if (m.correctChoice && c.label === m.selectedChoice && m.selectedChoice !== m.correctChoice) {
+        btn.classList.add("wrong");
+      }
+      btn.disabled = !active || !isQuestion || c.eliminated;
+      btn.innerHTML = `<span class="mil-choice-label">${esc(c.label)}:</span><span>${esc(c.text)}</span>`;
+      btn.onclick = () => submitMillionaireAnswer(c.label);
+      choicesWrap.appendChild(btn);
+    });
+
+    // Feedback & End State
+    const fb = $("milFeedback");
+    if (isQuestion) {
+      fb.classList.add("hidden");
+    } else {
+      fb.classList.remove("hidden");
+      let title = "";
+      if (m.phase === "REVEALED") title = "🎉 Chính xác! Tuyệt vời!";
+      else if (m.phase === "WON") title = `🏆 XUẤT SẮC! Bạn giành giải thưởng cao nhất ${formatVnd(m.finalPrize)}!`;
+      else if (m.phase === "WALKED_AWAY") title = `🏳️ Dừng cuộc chơi an toàn với ${formatVnd(m.finalPrize)}`;
+      else title = `😢 Rất tiếc! Bạn ra về với mốc an toàn ${formatVnd(m.finalPrize)}`;
+      $("milFeedbackTitle").textContent = title;
+      $("milExplanation").textContent = m.explanation || "";
+      $("milNextBtn").classList.toggle("hidden", !active || m.phase !== "REVEALED");
+      const finished = ["WON", "LOST", "WALKED_AWAY"].includes(m.phase);
+      $("milRestartBtn").classList.toggle("hidden", !active || !finished);
+    }
+
+    $("milSpectatorNote").classList.toggle("hidden", active);
+
+    // Prize Ladder
+    const ladder = $("milLadderList");
+    ladder.innerHTML = "";
+    m.prizeLadder.forEach((prize, idx) => {
+      const qNo = idx + 1;
+      const li = document.createElement("li");
+      li.className = "ladder-item";
+      if (m.safeMilestones.includes(qNo)) li.classList.add("safe");
+      if (idx === m.currentIndex) li.classList.add("current");
+      else if (idx < m.currentIndex) li.classList.add("passed");
+      li.innerHTML = `<span>${qNo}${m.safeMilestones.includes(qNo) ? " ★" : ""}</span><span>${formatVnd(prize)}</span>`;
+      ladder.appendChild(li);
+    });
+  }
+
+  async function submitMillionaireAnswer(choice) {
+    if (!state.currentRoom) return;
+    showError("milError", "");
+    try {
+      const updated = await api(`/api/rooms/${state.currentRoom.roomCode}/millionaire/answer`, {
+        method: "POST",
+        body: JSON.stringify({ choice })
+      });
+      if (updated.phase === "LOST") sfxWrong();
+      else sfxCorrect();
+      state.milState = updated;
+      renderMillionaire(updated);
+    } catch (err) {
+      showError("milError", err.message);
+    }
+  }
+
+  async function callMilAction(path, body) {
+    if (!state.currentRoom) return;
+    showError("milError", "");
+    try {
+      const updated = await api(`/api/rooms/${state.currentRoom.roomCode}/millionaire/${path}`, {
+        method: "POST",
+        body: body ? JSON.stringify(body) : undefined
+      });
+      state.milState = updated;
+      renderMillionaire(updated);
+    } catch (err) {
+      showError("milError", err.message);
+    }
+  }
+
+  document.querySelectorAll("[data-ll]").forEach((btn) => {
+    btn.addEventListener("click", () => callMilAction("lifeline", { type: btn.dataset.ll }));
+  });
+  document.querySelectorAll("[data-vote]").forEach((btn) => {
+    btn.addEventListener("click", () => callMilAction("vote", { choice: btn.dataset.vote }));
+  });
+  $("milWalkAwayBtn").addEventListener("click", () => {
+    if (window.confirm("Bạn chắc chắn muốn dừng cuộc chơi và giữ mức thưởng hiện tại?")) {
+      callMilAction("walk-away");
+    }
+  });
+  $("milNextBtn").addEventListener("click", () => callMilAction("next"));
+  $("milRestartBtn").addEventListener("click", () => callMilAction("start"));
+  $("milExitBtn").addEventListener("click", exitToLobby);
+
+  // ---- Image Guess Stage Logic (Nhìn hình bắt chữ) ----
+  async function loadImageGuessState(roomCode) {
+    try {
+      const ig = await api(`/api/rooms/${roomCode}/image-guess`);
+      state.igState = ig;
+      renderImageGuess(ig);
+      showView("imageGuessView");
+    } catch (_) {
+      // Wait for host broadcast
+    }
+  }
+
+  function renderImageGuess(ig) {
+    $("igRoomCode").textContent = ig.roomCode;
+    $("igRoundLabel").textContent = ig.roundLabel;
+    $("igQNum").textContent = ig.currentIndex + 1;
+    $("igQTotal").textContent = ig.totalQuestions;
+    $("igPrompt").textContent = ig.promptText || "";
+    $("igImage").src = ig.imagePath;
+    $("igMask").textContent = ig.phase === "PLAYING" ? ig.letterMask : (ig.correctAnswer || "").toUpperCase();
+
+    const playing = ig.phase === "PLAYING";
+    $("igGuessInput").disabled = !playing;
+    $("igGuessBtn").disabled = !playing;
+    $("igHostBar").classList.toggle("hidden", !ig.isHost || !playing);
+    $("igHintBtn").disabled = ig.hintShown;
+
+    if (ig.hintShown && ig.hintText) {
+      $("igHintBanner").textContent = "💡 Gợi ý: " + ig.hintText;
+      $("igHintBanner").classList.remove("hidden");
+    } else {
+      $("igHintBanner").classList.add("hidden");
+    }
+
+    const fb = $("igFeedback");
+    if (playing) {
+      fb.classList.add("hidden");
+    } else {
+      fb.classList.remove("hidden");
+      if (ig.winnerNickname) {
+        $("igFeedbackTitle").textContent = `🎉 Chúc mừng ${ig.winnerNickname}!`;
+      } else {
+        $("igFeedbackTitle").textContent = ig.phase === "FINISHED"
+          ? "🏁 Kết thúc ván chơi!"
+          : "⏭ Đáp án của hình này là:";
+      }
+      $("igAnswerReveal").textContent = ig.correctAnswer || "";
+      $("igExplanation").textContent = ig.explanation || "";
+      $("igNextBtn").classList.toggle("hidden", !ig.isHost || ig.phase !== "REVEALED");
+      $("igRestartBtn").classList.toggle("hidden", !ig.isHost || ig.phase !== "FINISHED");
+    }
+
+    // Scoreboard
+    const sb = $("igScoreboard");
+    sb.innerHTML = "";
+    ig.scoreboard.forEach((p, idx) => {
+      const li = document.createElement("li");
+      li.className = "player-item";
+      const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}.`;
+      li.innerHTML = `
+        <div class="player-info"><span>${medal}</span><span>${esc(p.avatarEmoji)}</span><span>${esc(p.nickname)}</span></div>
+        <strong style="color:var(--gold-strong)">${p.score} đ</strong>
+      `;
+      sb.appendChild(li);
+    });
+
+    // Recent guesses
+    const gl = $("igGuessList");
+    gl.innerHTML = "";
+    if (!ig.recentGuesses.length) {
+      gl.innerHTML = `<li class="hint">Chưa có ai đoán hình này. Nhanh tay nào!</li>`;
+    } else {
+      ig.recentGuesses.forEach((g) => {
+        const li = document.createElement("li");
+        li.className = "ig-guess-item" + (g.correct ? " correct" : g.nearMatch ? " near" : "");
+        const tag = g.correct ? " ✅" : g.nearMatch ? " (gần đúng)" : "";
+        li.innerHTML = `<span>${esc(g.avatarEmoji)} <strong>${esc(g.nickname)}:</strong> ${esc(g.text)}${tag}</span>`;
+        if (ig.isHost && playing && !g.correct) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "ig-approve-btn";
+          btn.textContent = "Tính đúng!";
+          btn.onclick = () => callIgAction("approve", { playerId: g.playerId });
+          li.appendChild(btn);
+        }
+        gl.appendChild(li);
+      });
+    }
+  }
+
+  async function callIgAction(path, body) {
+    if (!state.currentRoom) return;
+    showError("igError", "");
+    try {
+      const updated = await api(`/api/rooms/${state.currentRoom.roomCode}/image-guess/${path}`, {
+        method: "POST",
+        body: body ? JSON.stringify(body) : undefined
+      });
+      state.igState = updated;
+      renderImageGuess(updated);
+    } catch (err) {
+      showError("igError", err.message);
+    }
+  }
+
+  $("igGuessForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const val = $("igGuessInput").value.trim();
+    if (!val) return;
+    await callIgAction("guess", { answer: val });
+    $("igGuessInput").value = "";
+  });
+  $("igHintBtn").addEventListener("click", () => callIgAction("hint"));
+  $("igSkipBtn").addEventListener("click", () => callIgAction("skip"));
+  $("igNextBtn").addEventListener("click", () => callIgAction("next"));
+  $("igRestartBtn").addEventListener("click", () => callIgAction("start"));
+  $("igExitBtn").addEventListener("click", exitToLobby);
+
+  // ---- Vua Tiếng Việt Stage Logic ----
+  async function loadVtvState(roomCode) {
+    try {
+      const vtv = await api(`/api/rooms/${roomCode}/vua-tieng-viet`);
+      state.vtvState = vtv;
+      renderVtv(vtv);
+      showView("vtvView");
+    } catch (_) {
+      // Wait for host broadcast
+    }
+  }
+
+  function renderVtv(v) {
+    $("vtvRoomCode").textContent = v.roomCode;
+    $("vtvPointBadge").textContent = `+${v.possiblePoints} điểm`;
+
+    // Live countdown timer for timed rounds (R1: 90s, R2/R4: 60s)
+    if (state.vtvTimerId) clearInterval(state.vtvTimerId);
+    if (v.phase === "PLAYING" && v.roundDurationSeconds > 0 && v.roundStartedAt) {
+      $("vtvTimerPill").classList.remove("hidden");
+      const endMs = new Date(v.roundStartedAt).getTime() + v.roundDurationSeconds * 1000;
+      const tickVtv = () => {
+        const remain = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+        const mm = String(Math.floor(remain / 60)).padStart(2, "0");
+        const ss = String(remain % 60).padStart(2, "0");
+        const nextText = `${mm}:${ss}`;
+        if ($("vtvTimer").textContent !== nextText && remain > 0 && remain <= 10) {
+          sfxTick();
+        }
+        $("vtvTimer").textContent = nextText;
+        if (remain <= 0) {
+          clearInterval(state.vtvTimerId);
+          sfxTimeUp();
+        }
+      };
+      tickVtv();
+      state.vtvTimerId = setInterval(tickVtv, 500);
+    } else {
+      $("vtvTimerPill").classList.add("hidden");
+    }
+    $("vtvRoundTitle").textContent = v.roundTitle;
+    $("vtvRoundSub").textContent = v.roundSubtitle;
+    $("vtvQNum").textContent = v.questionIndex + 1;
+    $("vtvQTotal").textContent = v.totalQuestionsInRound;
+    $("vtvPrompt").textContent = v.prompt;
+    $("vtvHint").textContent = v.subHint || "";
+
+    document.querySelectorAll(".vtv-step").forEach((el) => {
+      const r = Number(el.dataset.r);
+      el.classList.toggle("active", r === v.roundNumber);
+      el.classList.toggle("done", r < v.roundNumber || v.phase === "FINISHED");
+    });
+
+    const playing = v.phase === "PLAYING";
+    const isScramble = v.roundNumber === 3 && Array.isArray(v.scrambledTokens);
+    $("vtvScrambleArea").classList.toggle("hidden", !isScramble || !playing);
+    $("vtvAnswerForm").classList.toggle("hidden", isScramble || !playing);
+    $("vtvHostBar").classList.toggle("hidden", !v.isHost || !playing);
+
+    if (isScramble && playing) {
+      renderVtvTiles(v.scrambledTokens);
+    }
+
+    const fb = $("vtvFeedback");
+    if (playing) {
+      fb.classList.add("hidden");
+    } else {
+      fb.classList.remove("hidden");
+      if (v.phase === "FINISHED") {
+        $("vtvFeedbackTitle").textContent = `👑 Vinh danh Vua Tiếng Việt: ${v.championNickname || "Cả nhà"}!`;
+      } else if (v.phase === "ROUND_SUMMARY") {
+        $("vtvFeedbackTitle").textContent = `🎉 Kết thúc ${v.roundTitle}! Sang vòng mới điểm sẽ reset về 0.`;
+      } else {
+        $("vtvFeedbackTitle").textContent = v.lastWinnerText || "Đáp án:";
+      }
+      $("vtvAnswerReveal").textContent = v.correctAnswer || "";
+      $("vtvExplanation").textContent = v.explanation || "";
+      $("vtvNextBtn").classList.toggle("hidden", !v.isHost || v.phase === "FINISHED");
+      $("vtvRestartBtn").classList.toggle("hidden", !v.isHost || v.phase !== "FINISHED");
+    }
+
+    const sb = $("vtvScoreboard");
+    sb.innerHTML = "";
+    v.scoreboard.forEach((p, idx) => {
+      const li = document.createElement("li");
+      li.className = "player-item";
+      li.innerHTML = `
+        <div class="player-info"><span>${idx === 0 ? "🥇" : `${idx + 1}.`}</span><span>${esc(p.avatarEmoji)}</span><span>${esc(p.nickname)}</span></div>
+        <strong style="color:var(--gold-strong)">${p.roundScore} đ ${p.totalWins > 0 ? `(👑×${p.totalWins})` : ""}</strong>
+      `;
+      sb.appendChild(li);
+    });
+  }
+
+  function renderVtvTiles(tokens) {
+    const tray = $("vtvChosenTray");
+    const pool = $("vtvTokenPool");
+    tray.innerHTML = "";
+    pool.innerHTML = "";
+
+    state.vtvChosenIdx.forEach((tokIdx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "vtv-tile chosen";
+      btn.textContent = tokens[tokIdx];
+      btn.onclick = () => {
+        state.vtvChosenIdx = state.vtvChosenIdx.filter((i) => i !== tokIdx);
+        renderVtvTiles(tokens);
+      };
+      tray.appendChild(btn);
+    });
+
+    tokens.forEach((word, idx) => {
+      if (state.vtvChosenIdx.includes(idx)) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "vtv-tile";
+      btn.textContent = word;
+      btn.onclick = () => {
+        state.vtvChosenIdx.push(idx);
+        renderVtvTiles(tokens);
+      };
+      pool.appendChild(btn);
+    });
+  }
+
+  async function callVtvAction(path, body) {
+    if (!state.currentRoom) return;
+    showError("vtvError", "");
+    try {
+      const updated = await api(`/api/rooms/${state.currentRoom.roomCode}/vua-tieng-viet/${path}`, {
+        method: "POST",
+        body: body ? JSON.stringify(body) : undefined
+      });
+      if (path === "next" || path === "start") state.vtvChosenIdx = [];
+      state.vtvState = updated;
+      renderVtv(updated);
+    } catch (err) {
+      showError("vtvError", err.message);
+    }
+  }
+
+  $("vtvAnswerForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const val = $("vtvAnswerInput").value.trim();
+    if (!val) return;
+    await callVtvAction("answer", { answer: val });
+    $("vtvAnswerInput").value = "";
+  });
+  $("vtvClearTilesBtn").addEventListener("click", () => {
+    state.vtvChosenIdx = [];
+    if (state.vtvState && state.vtvState.scrambledTokens) renderVtvTiles(state.vtvState.scrambledTokens);
+  });
+  $("vtvSubmitTilesBtn").addEventListener("click", async () => {
+    if (!state.vtvState || !state.vtvState.scrambledTokens) return;
+    const sentence = state.vtvChosenIdx.map((i) => state.vtvState.scrambledTokens[i]).join(" ");
+    await callVtvAction("answer", { answer: sentence });
+  });
+  $("vtvSkipBtn").addEventListener("click", () => callVtvAction("skip"));
+  $("vtvNextBtn").addEventListener("click", () => callVtvAction("next"));
+  $("vtvRestartBtn").addEventListener("click", () => callVtvAction("start"));
+  $("vtvExitBtn").addEventListener("click", exitToLobby);
+
+  // ---- Nhanh như chớp Stage Logic ----
+  async function loadNhanhState(roomCode) {
+    try {
+      const nnc = await api(`/api/rooms/${roomCode}/nhanh-nhu-chop`);
+      state.nncState = nnc;
+      renderNhanh(nnc);
+      showView("nhanhView");
+    } catch (_) {}
+  }
+
+  function renderNhanh(n) {
+    $("nncQNum").textContent = n.currentIndex + 1;
+    $("nncQTotal").textContent = n.totalQuestions;
+    $("nncBest").textContent = n.bestStreak;
+    $("nncTurnPlayer").textContent = n.activePlayerNickname || "-";
+    $("nncQuestionText").textContent = n.phase === "FINISHED"
+      ? `🎉 Kết thúc! Chuỗi đúng liên tiếp dài nhất của bạn: ${n.bestStreak} / 10 điểm`
+      : n.questionText;
+
+    const playing = n.phase === "PLAYING";
+    const canAnswer = Boolean(n.isMyTurn || n.isHost);
+    const wrap = $("nncChoices");
+    wrap.innerHTML = "";
+    if (playing) {
+      n.choices.forEach((c) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "mil-choice-btn";
+        btn.disabled = !canAnswer;
+        btn.innerHTML = `<span class="mil-choice-label">${esc(c.label)}:</span><span>${esc(c.text)}</span>`;
+        btn.onclick = () => callNncAction("answer", { choice: c.label });
+        wrap.appendChild(btn);
+      });
+    }
+
+    if (n.lastFeedback) {
+      $("nncFeedback").textContent = n.lastFeedback;
+      $("nncFeedback").classList.remove("hidden");
+    } else {
+      $("nncFeedback").classList.add("hidden");
+    }
+    $("nncRestartBtn").classList.toggle("hidden", !n.isHost || playing);
+
+    const slope = $("nncSlope");
+    slope.innerHTML = "";
+    for (let s = 0; s <= 10; s++) {
+      const li = document.createElement("li");
+      li.className = "nnc-step";
+      if (s === n.currentStep) li.classList.add("active");
+      else if (s < n.currentStep) li.classList.add("reached");
+      li.innerHTML = `<span>Nấc ${s}</span><span>${s === 10 ? "🏆" : s === 0 ? "Đáy dốc" : ""}</span>`;
+      slope.appendChild(li);
+    }
+
+    if (state.nncTimerId) clearInterval(state.nncTimerId);
+    if (playing && n.deadlineAt) {
+      const tick = () => {
+        const remain = Math.max(0, Math.floor((new Date(n.deadlineAt).getTime() - Date.now()) / 1000));
+        const mm = String(Math.floor(remain / 60)).padStart(2, "0");
+        const ss = String(remain % 60).padStart(2, "0");
+        const nextText = `${mm}:${ss}`;
+        if ($("nncTimer").textContent !== nextText && remain > 0 && remain <= 10) {
+          sfxTick();
+        }
+        $("nncTimer").textContent = nextText;
+        if (remain <= 0) {
+          clearInterval(state.nncTimerId);
+          sfxTimeUp();
+          if (n.isHost) callNncAction("finish");
+        }
+      };
+      tick();
+      state.nncTimerId = setInterval(tick, 500);
+    } else {
+      $("nncTimer").textContent = "00:00";
+    }
+  }
+
+  async function callNncAction(path, body) {
+    if (!state.currentRoom) return;
+    showError("nncError", "");
+    try {
+      const updated = await api(`/api/rooms/${state.currentRoom.roomCode}/nhanh-nhu-chop/${path}`, {
+        method: "POST",
+        body: body ? JSON.stringify(body) : undefined
+      });
+      if (path === "answer") {
+        if (updated.lastCorrect) sfxCorrect();
+        else sfxWrong();
+      }
+      state.nncState = updated;
+      renderNhanh(updated);
+    } catch (err) {
+      showError("nncError", err.message);
+    }
+  }
+
+  $("nncRestartBtn").addEventListener("click", () => callNncAction("start"));
+  $("nncExitBtn").addEventListener("click", exitToLobby);
+
+  // ---- Chiếc nón kỳ diệu Stage Logic ----
+  const CN_LETTERS = ["A","B","C","D","E","G","H","I","K","L","M","N","O","P","Q","R","S","T","U","V","X","Y"];
+
+  async function loadChiecNonState(roomCode) {
+    try {
+      const cn = await api(`/api/rooms/${roomCode}/chiec-non`);
+      state.cnState = cn;
+      renderChiecNon(cn);
+      showView("cnView");
+    } catch (_) {}
+  }
+
+  function drawWheel(segments, angleRad) {
+    const canvas = $("cnWheelCanvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    const r = cx - 8;
+    const n = segments.length;
+    const slice = (Math.PI * 2) / n;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < n; i++) {
+      const start = angleRad + i * slice;
+      const end = start + slice;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, start, end);
+      ctx.closePath();
+      ctx.fillStyle = segments[i].color;
+      ctx.fill();
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(start + slice / 2);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 12px sans-serif";
+      ctx.fillText(segments[i].label, r - 12, 4);
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+    ctx.fillStyle = "#0b1426";
+    ctx.fill();
+    ctx.strokeStyle = "#f5b942";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  function renderChiecNon(cn) {
+    $("cnRoomCode").textContent = cn.roomCode;
+    $("cnRoundNum").textContent = cn.roundIndex + 1;
+    $("cnRoundTotal").textContent = cn.totalRounds;
+    $("cnHint").textContent = cn.hint || "";
+    $("cnBoard").textContent = cn.maskedPuzzle;
+
+    const sliceAngle = (Math.PI * 2) / cn.wheelSegments.length;
+    const targetAngle = -Math.PI / 2 - (cn.lastWheelIndex + 0.5) * sliceAngle;
+    const willSpin = Math.abs(targetAngle - (state.cnWheelAngle % (Math.PI * 2))) >= 0.01 && cn.lastWheelLabel;
+
+    if (willSpin) {
+      $("cnBanner").textContent = "🎡 Chiếc nón đang quay...";
+      $("cnLastWheel").textContent = "";
+      animateWheelTo(cn.wheelSegments, targetAngle, () => {
+        $("cnBanner").textContent = cn.bannerText || "";
+        $("cnLastWheel").textContent = cn.lastWheelLabel ? `Ô vừa quay: ${cn.lastWheelLabel}` : "";
+      });
+    } else {
+      animateWheelTo(cn.wheelSegments, targetAngle);
+      $("cnBanner").textContent = cn.bannerText || "";
+      $("cnLastWheel").textContent = cn.lastWheelLabel ? `Ô vừa quay: ${cn.lastWheelLabel}` : "";
+    }
+
+    $("cnSpinBtn").disabled = !cn.isMyTurn || cn.phase !== "NEED_SPIN";
+    $("cnSkipTurnBtn").classList.toggle("hidden", !cn.isHost || cn.phase === "ROUND_WON" || cn.players.length <= 1);
+    $("cnSolveInput").disabled = !cn.isMyTurn || cn.phase === "ROUND_WON";
+    $("cnSolveBtn").disabled = !cn.isMyTurn || cn.phase === "ROUND_WON";
+    $("cnNextRoundBtn").classList.toggle("hidden", !cn.isHost || cn.phase !== "ROUND_WON");
+
+    const kb = $("cnKeyboard");
+    kb.innerHTML = "";
+    CN_LETTERS.forEach((ltr) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cn-key";
+      btn.textContent = ltr;
+      const used = cn.guessedLetters.includes(ltr);
+      btn.disabled = used || !cn.isMyTurn || cn.phase !== "NEED_LETTER";
+      btn.onclick = () => callCnAction("letter", { letter: ltr });
+      kb.appendChild(btn);
+    });
+
+    const pl = $("cnPlayers");
+    pl.innerHTML = "";
+    cn.players.forEach((p) => {
+      const li = document.createElement("li");
+      li.className = "player-item";
+      if (p.currentTurn) li.style.border = "1px solid var(--gold)";
+      li.innerHTML = `
+        <div class="player-info">
+          <span>${p.currentTurn ? "👉" : ""}</span>
+          <span>${esc(p.avatarEmoji)}</span>
+          <span>${esc(p.nickname)}</span>
+        </div>
+        <span style="color:var(--gold-strong);font-weight:700;">${p.roundScore} đ ${p.strikes > 0 ? `(${p.strikes}/3 lỗi)` : ""}</span>
+      `;
+      pl.appendChild(li);
+    });
+  }
+
+  async function callCnAction(path, body) {
+    if (!state.currentRoom) return;
+    showError("cnError", "");
+    try {
+      const updated = await api(`/api/rooms/${state.currentRoom.roomCode}/chiec-non/${path}`, {
+        method: "POST",
+        body: body ? JSON.stringify(body) : undefined
+      });
+      if (path === "spin") sfxClick();
+      else if (updated.phase === "ROUND_WON") sfxCorrect();
+      state.cnState = updated;
+      renderChiecNon(updated);
+    } catch (err) {
+      showError("cnError", err.message);
+    }
+  }
+
+  function animateWheelTo(segments, targetAngle, onDone) {
+    if (state.cnSpinAnimId) cancelAnimationFrame(state.cnSpinAnimId);
+    const startAngle = state.cnWheelAngle;
+    const endAngle = targetAngle + Math.PI * 2 * 4;
+    if (Math.abs(targetAngle - (startAngle % (Math.PI * 2))) < 0.01) {
+      drawWheel(segments, targetAngle);
+      if (onDone) onDone();
+      return;
+    }
+    const duration = 1200;
+    const startTime = performance.now();
+    const slice = (Math.PI * 2) / segments.length;
+    let lastSliceIdx = Math.floor(startAngle / slice);
+    const step = (now) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      state.cnWheelAngle = startAngle + (endAngle - startAngle) * eased;
+      const curSliceIdx = Math.floor(state.cnWheelAngle / slice);
+      if (curSliceIdx !== lastSliceIdx) {
+        lastSliceIdx = curSliceIdx;
+        sfxWheelTick();
+      }
+      drawWheel(segments, state.cnWheelAngle);
+      if (t < 1) {
+        state.cnSpinAnimId = requestAnimationFrame(step);
+      } else {
+        state.cnWheelAngle = targetAngle;
+        if (onDone) onDone();
+      }
+    };
+    state.cnSpinAnimId = requestAnimationFrame(step);
+  }
+
+  $("cnSpinBtn").addEventListener("click", () => callCnAction("spin"));
+  $("cnSkipTurnBtn").addEventListener("click", () => callCnAction("skip-turn"));
+  $("cnSolveForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const val = $("cnSolveInput").value.trim();
+    if (!val) return;
+    await callCnAction("solve", { answer: val });
+    $("cnSolveInput").value = "";
+  });
+  $("cnNextRoundBtn").addEventListener("click", () => callCnAction("next"));
+  $("cnExitBtn").addEventListener("click", exitToLobby);
+
+  $("variantSelect").addEventListener("change", updateRoomSettings);
+  $("roomTopicSelect").addEventListener("change", updateRoomSettings);
+
+  // ---- Boot ----
+  async function boot() {
+    try {
+      const status = await api("/api/family/status");
+      $("gateTitle").textContent = status.familyTitle;
+      $("brandTitle").textContent = status.familyTitle;
+      if (status.authenticated) {
+        state.user = status;
+        $("userAvatar").textContent = status.avatarEmoji;
+        $("userName").textContent = status.nickname;
+        await loadCatalogAndShowLobby();
+        const savedRoom = getSavedRoomCode();
+        if (savedRoom) {
+          try {
+            const room = await api(`/api/rooms/${encodeURIComponent(savedRoom)}/join`, {
+              method: "POST",
+              body: JSON.stringify({})
             });
-            els.answerInput.value = "";
-            renderState(state);
-        } catch (err) {
-            showToast(err.message);
+            enterRoomView(room);
+          } catch (_) {
+            saveActiveRoomCode("");
+          }
         }
+      } else {
+        showView("gateView");
+      }
+    } catch (err) {
+      showView("gateView");
+      showError("gateError", "Không kết nối được máy chủ. Kiểm tra backend đã chạy chưa nhé.");
     }
+  }
 
-    async function submitAnswer(answer) {
-        if (!currentState || !currentState.currentQuestion || isSubmitting) return;
-        const q = currentState.currentQuestion;
-        if (q.status !== "ACTIVE") return;
-
-        const trimmed = (answer || "").trim();
-        if (!trimmed) {
-            showToast("Vui lòng nhập đáp án trước khi gửi.");
-            return;
-        }
-
-        isSubmitting = true;
-        try {
-            const updated = await apiFetch(
-                `/api/sessions/${currentState.gameSessionId}/questions/${q.questionInstanceId}/submit`,
-                {
-                    method: "POST",
-                    body: JSON.stringify({ answer: trimmed })
-                }
-            );
-            renderState(updated);
-        } catch (err) {
-            showToast(err.message);
-        } finally {
-            isSubmitting = false;
-        }
-    }
-
-    // IME composition guard for Vietnamese typing (Telex / VNI)
-    els.answerInput.addEventListener("compositionstart", () => {
-        isImeComposing = true;
-    });
-    els.answerInput.addEventListener("compositionend", () => {
-        isImeComposing = false;
-    });
-    els.answerInput.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" && (event.isComposing || isImeComposing || event.keyCode === 229)) {
-            event.preventDefault();
-        }
-    });
-
-    els.textAnswerForm.addEventListener("submit", (event) => {
-        event.preventDefault();
-        if (isImeComposing) return;
-        submitAnswer(els.answerInput.value);
-    });
-
-    els.nextBtn.addEventListener("click", async () => {
-        if (!currentState) return;
-        if (currentState.status === "COMPLETED") {
-            renderSummary(currentState);
-            return;
-        }
-        try {
-            els.answerInput.value = "";
-            const updated = await apiFetch(`/api/sessions/${currentState.gameSessionId}/next`, {
-                method: "POST"
-            });
-            renderState(updated);
-        } catch (err) {
-            showToast(err.message);
-        }
-    });
-
-    els.abandonBtn.addEventListener("click", async () => {
-        if (!currentState) return;
-        try {
-            const updated = await apiFetch(`/api/sessions/${currentState.gameSessionId}/abandon`, {
-                method: "POST"
-            });
-            renderSummary(updated);
-        } catch (err) {
-            showToast(err.message);
-        }
-    });
-
-    els.backLobbyBtn.addEventListener("click", () => {
-        currentState = null;
-        switchView("lobby");
-    });
-
-    async function triggerLifeline(type) {
-        if (!currentState || !currentState.currentQuestion) return;
-        const q = currentState.currentQuestion;
-        try {
-            const updated = await apiFetch(
-                `/api/sessions/${currentState.gameSessionId}/questions/${q.questionInstanceId}/lifeline`,
-                {
-                    method: "POST",
-                    body: JSON.stringify({ type })
-                }
-            );
-            renderState(updated);
-        } catch (err) {
-            showToast(err.message);
-        }
-    }
-
-    els.btnHint.addEventListener("click", () => triggerLifeline("HINT"));
-    els.btnFifty.addEventListener("click", () => triggerLifeline("FIFTY_FIFTY"));
-    els.btnPoll.addEventListener("click", () => triggerLifeline("AUDIENCE_POLL"));
-    els.btnExtraTime.addEventListener("click", () => triggerLifeline("EXTRA_TIME"));
-    els.btnSkipQuestion.addEventListener("click", () => triggerLifeline("SKIP_QUESTION"));
-
-    els.difficultyBar.querySelectorAll(".diff-pill").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            selectedDifficultyMode = btn.dataset.diff || "ALL";
-            els.difficultyBar.querySelectorAll(".diff-pill").forEach((b) => b.classList.remove("active"));
-            btn.classList.add("active");
-            const showLevel = selectedDifficultyMode === "EASY"
-                || selectedDifficultyMode === "MEDIUM"
-                || selectedDifficultyMode === "HARD";
-            els.levelBar.classList.toggle("hidden", !showLevel);
-            if (!showLevel) {
-                selectedTargetLevel = null;
-            }
-        });
-    });
-
-    els.levelBar.querySelectorAll(".level-pill").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            const raw = btn.dataset.level;
-            selectedTargetLevel = raw ? Number(raw) : null;
-            els.levelBar.querySelectorAll(".level-pill").forEach((b) => b.classList.remove("active"));
-            btn.classList.add("active");
-        });
-    });
-
-    els.modeGrid.querySelectorAll(".mode-card").forEach((btn) => {
-        btn.addEventListener("click", () => startGame(btn.dataset.mode));
-    });
-
-    async function loadAdminQuestions() {
-        try {
-            const questions = await apiFetch("/api/admin/questions");
-            els.adminQuestionsBody.innerHTML = "";
-            for (const q of questions) {
-                const tr = document.createElement("tr");
-
-                const codeTd = document.createElement("td");
-                codeTd.textContent = q.code;
-
-                const typeTd = document.createElement("td");
-                typeTd.textContent = MODE_LABELS[q.type] || q.type;
-
-                const contentTd = document.createElement("td");
-                contentTd.textContent = q.content;
-
-                const diffTd = document.createElement("td");
-                diffTd.textContent = q.difficulty;
-
-                const levelTd = document.createElement("td");
-                levelTd.textContent = String(q.level || 1);
-
-                const verifyTd = document.createElement("td");
-                verifyTd.textContent = q.verificationStatus === "VERIFIED" ? "Đã kiểm chứng" : "Cần kiểm chứng";
-
-                const statusTd = document.createElement("td");
-                statusTd.textContent = q.active ? "Đang bật" : "Đang tắt";
-                statusTd.className = q.active ? "badge-on" : "badge-off";
-
-                const actionTd = document.createElement("td");
-                const toggleBtn = document.createElement("button");
-                toggleBtn.type = "button";
-                toggleBtn.className = q.active ? "btn btn-ghost btn-sm" : "btn btn-primary btn-sm";
-                toggleBtn.textContent = q.active ? "Tắt" : "Bật";
-                if (!q.active && q.verificationStatus === "NEEDS_VERIFICATION") {
-                    toggleBtn.disabled = true;
-                    toggleBtn.title = "Cần kiểm chứng nguồn trước khi bật";
-                } else {
-                    toggleBtn.addEventListener("click", async () => {
-                        toggleBtn.disabled = true;
-                        try {
-                            await apiFetch(`/api/admin/questions/${q.id}/status`, {
-                                method: "PATCH",
-                                body: JSON.stringify({ active: !q.active })
-                            });
-                            await Promise.all([loadAdminQuestions(), loadAuditLogs()]);
-                            showToast(`Đã ${q.active ? "tắt" : "bật"} câu ${q.code}.`);
-                        } catch (err) {
-                            showToast(err.message);
-                            toggleBtn.disabled = false;
-                        }
-                    });
-                }
-                actionTd.appendChild(toggleBtn);
-
-                tr.append(codeTd, typeTd, contentTd, diffTd, levelTd, verifyTd, statusTd, actionTd);
-                els.adminQuestionsBody.appendChild(tr);
-            }
-        } catch (err) {
-            showToast(err.message);
-        }
-    }
-
-    async function loadAuditLogs() {
-        try {
-            const logs = await apiFetch("/api/admin/audit-logs");
-            els.auditLogList.innerHTML = "";
-            for (const entry of logs) {
-                const div = document.createElement("div");
-                div.className = "audit-item";
-                div.textContent = `[${entry.createdAt}] ${entry.actorUsername} -> ${entry.action} (${entry.targetType}:${entry.targetId}) ${entry.details || ""}`;
-                els.auditLogList.appendChild(div);
-            }
-        } catch (err) {
-            showToast(err.message);
-        }
-    }
-
-    els.loginForm.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        try {
-            const user = await apiFetch("/api/auth/login", {
-                method: "POST",
-                body: JSON.stringify({
-                    username: els.loginUsername.value,
-                    password: els.loginPassword.value
-                })
-            });
-            els.loginPassword.value = "";
-            updateUserChrome(user);
-            await initLobby();
-        } catch (err) {
-            showToast(err.message);
-        }
-    });
-
-    els.logoutBtn.addEventListener("click", async () => {
-        stopTimer();
-        await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-        currentState = null;
-        updateUserChrome(null);
-        switchView("login");
-    });
-
-    async function loadLeaderboard(mode = "") {
-        try {
-            const url = mode ? `/api/sessions/leaderboard?mode=${encodeURIComponent(mode)}` : "/api/sessions/leaderboard";
-            const rows = await apiFetch(url);
-            els.leaderboardBody.innerHTML = "";
-            if (!rows.length) {
-                const tr = document.createElement("tr");
-                const td = document.createElement("td");
-                td.colSpan = 6;
-                td.textContent = "Chưa có lượt chơi nào ghi điểm.";
-                tr.appendChild(td);
-                els.leaderboardBody.appendChild(tr);
-                return;
-            }
-            for (const row of rows) {
-                const tr = document.createElement("tr");
-                const rankTd = document.createElement("td");
-                rankTd.textContent = `#${row.rank}`;
-                const nameTd = document.createElement("td");
-                nameTd.textContent = row.displayName;
-                const modeTd = document.createElement("td");
-                modeTd.textContent = MODE_LABELS[row.mode] || row.mode;
-                const diffTd = document.createElement("td");
-                diffTd.textContent = DIFF_MODE_LABELS[row.difficultyMode] || row.difficultyMode;
-                const streakTd = document.createElement("td");
-                streakTd.textContent = String(row.maxStreak);
-                const scoreTd = document.createElement("td");
-                scoreTd.textContent = String(row.totalScore);
-                scoreTd.className = "score-value";
-                tr.append(rankTd, nameTd, modeTd, diffTd, streakTd, scoreTd);
-                els.leaderboardBody.appendChild(tr);
-            }
-        } catch (err) {
-            showToast(err.message);
-        }
-    }
-
-    els.leaderboardBtn.addEventListener("click", async () => {
-        stopTimer();
-        switchView("leaderboard");
-        await loadLeaderboard("");
-    });
-
-    els.closeLeaderboardBtn.addEventListener("click", async () => {
-        await initLobby();
-    });
-
-    els.leaderboardFilterBar.querySelectorAll(".diff-pill").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            els.leaderboardFilterBar.querySelectorAll(".diff-pill").forEach((b) => b.classList.remove("active"));
-            btn.classList.add("active");
-            await loadLeaderboard(btn.dataset.lbMode || "");
-        });
-    });
-
-    els.adminToggleBtn.addEventListener("click", async () => {
-        stopTimer();
-        switchView("admin");
-        await Promise.all([loadAdminQuestions(), loadAuditLogs()]);
-    });
-
-    els.closeAdminBtn.addEventListener("click", async () => {
-        await initLobby();
-    });
-
-    els.createUserForm.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        try {
-            await apiFetch("/api/admin/users", {
-                method: "POST",
-                body: JSON.stringify({
-                    username: els.newUsername.value,
-                    displayName: els.newDisplayName.value,
-                    password: els.newPassword.value,
-                    role: els.newRole.value
-                })
-            });
-            els.newUsername.value = "";
-            els.newDisplayName.value = "";
-            els.newPassword.value = "";
-            await loadAuditLogs();
-            showToast("Đã tạo tài khoản mới thành công.");
-        } catch (err) {
-            showToast(err.message);
-        }
-    });
-
-    els.csvImportForm.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const file = els.csvFileInput.files[0];
-        if (!file) return;
-
-        const formData = new FormData();
-        formData.append("file", file);
-
-        try {
-            const response = await fetch("/api/admin/questions/import-csv", {
-                method: "POST",
-                body: formData
-            });
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) {
-                throw new Error(data.message || "Import CSV thất bại");
-            }
-            const lines = [`Đã import: ${data.importedCount} câu | Bỏ qua: ${data.skippedCount} dòng`];
-            if (data.errors && data.errors.length > 0) {
-                lines.push(...data.errors);
-            }
-            els.csvImportResult.textContent = lines.join("\n");
-            els.csvImportResult.classList.remove("hidden");
-            els.csvFileInput.value = "";
-            await Promise.all([loadAdminQuestions(), loadAuditLogs()]);
-        } catch (err) {
-            showToast(err.message);
-        }
-    });
-
-    async function initLobby() {
-        try {
-            const health = await apiFetch("/api/health");
-            els.healthBadge.textContent = `Máy chủ: ${health.status}`;
-            els.healthBadge.classList.add("ok");
-        } catch (err) {
-            els.healthBadge.textContent = "Mất kết nối máy chủ";
-            showToast(err.message);
-            return;
-        }
-
-        try {
-            const me = await apiFetch("/api/auth/me");
-            updateUserChrome(me);
-        } catch {
-            updateUserChrome(null);
-            switchView("login");
-            return;
-        }
-
-        try {
-            const summary = await apiFetch("/api/questions/summary");
-            switchView("lobby");
-            const counts = summary.activeCountsByType || {};
-            for (const mode of Object.keys(MODE_LABELS)) {
-                const count = counts[mode] ?? 0;
-                const countEl = document.getElementById(`count-${mode}`);
-                const cardEl = els.modeGrid.querySelector(`[data-mode="${mode}"]`);
-                if (countEl) countEl.textContent = `${count} câu sẵn sàng`;
-                if (cardEl) cardEl.disabled = count < summary.questionsPerSession;
-            }
-        } catch (err) {
-            showToast(err.message);
-        }
-    }
-
-    initLobby();
+  boot();
 })();

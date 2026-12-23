@@ -1,0 +1,9 @@
+.git
+.github
+.env
+target
+dist
+*.csv
+*.md
+scripts/backup-*
+compose.yaml

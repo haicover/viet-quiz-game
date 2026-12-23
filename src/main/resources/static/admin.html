@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <title>Quản trị — Nhà Mình Vui</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+  <style>
+    .adm-wrap { max-width: 960px; margin: 28px auto; padding: 0 16px 60px; }
+    .adm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 20px; }
+    @media (max-width: 780px) { .adm-grid { grid-template-columns: 1fr; } }
+    .adm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .adm-table th, .adm-table td { padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left; vertical-align: top; }
+    .adm-table th { color: var(--gold-strong); }
+    .adm-msg { margin-top: 10px; font-weight: 600; color: #86efac; }
+    .adm-err { margin-top: 10px; font-weight: 600; color: #fca5a5; }
+    .adm-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="adm-wrap">
+    <div class="topbar">
+      <div class="brand">
+        <span class="brand-badge">🛠️</span>
+        <div>
+          <h1 class="brand-title">Quản Trị Gia Đình</h1>
+          <p class="brand-sub">Đổi PIN, link mời & quản lý câu hỏi không cần restart server</p>
+        </div>
+      </div>
+      <div class="user-pill">
+        <a href="/" class="btn btn-ghost btn-sm" style="text-decoration:none;">← Về Sảnh Game</a>
+        <button id="admLogoutBtn" class="btn btn-ghost btn-sm hidden" type="button">Đăng xuất</button>
+      </div>
+    </div>
+
+    <!-- Login -->
+    <section id="admLoginPanel" class="panel" style="max-width:440px;margin:40px auto;">
+      <h2 class="panel-title">Đăng nhập Admin</h2>
+      <form id="admLoginForm" class="gate-form">
+        <div class="field">
+          <label for="admUser">Tên đăng nhập</label>
+          <input id="admUser" type="text" required autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="admPass">Mật khẩu</label>
+          <input id="admPass" type="password" required autocomplete="current-password" />
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Đăng nhập</button>
+        <div id="admLoginErr" class="adm-err"></div>
+      </form>
+    </section>
+
+    <!-- Dashboard -->
+    <div id="admDash" class="hidden">
+      <div class="adm-grid">
+        <!-- Family Privacy Settings -->
+        <section class="panel">
+          <h2 class="panel-title">🔒 Bảo mật & Mã PIN Gia Đình</h2>
+          <form id="admSettingsForm" class="gate-form">
+            <div class="field">
+              <label for="setTitle">Tên sân chơi</label>
+              <input id="setTitle" type="text" maxlength="120" />
+            </div>
+            <div class="field">
+              <label for="setPin">Đổi mã PIN mới (4–6 số, để trống nếu giữ nguyên)</label>
+              <input id="setPin" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" />
+            </div>
+            <div class="field">
+              <label for="setToken">Đổi Invite Token mới (để trống nếu giữ nguyên)</label>
+              <input id="setToken" type="text" maxlength="128" placeholder="VD: giadinh-2026-xyz" />
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input id="setRequireToken" type="checkbox" style="width:auto;min-height:auto;" />
+              <span>Bắt buộc mở link có <code>?k=TOKEN</code> mới được nhập PIN</span>
+            </label>
+            <div class="adm-row">
+              <button class="btn btn-gold" type="submit">💾 Lưu cài đặt</button>
+              <button id="genTokenBtn" class="btn btn-ghost btn-sm" type="button">🎲 Tạo token ngẫu nhiên</button>
+            </div>
+            <div id="setStatus" class="adm-msg"></div>
+            <div id="setErr" class="adm-err"></div>
+          </form>
+        </section>
+
+        <!-- CSV Import -->
+        <section class="panel">
+          <h2 class="panel-title">📥 Nhập câu hỏi bằng CSV</h2>
+          <p class="hint">Dùng đúng định dạng mẫu tại <code>/templates/questions_sample.csv</code> để thêm hàng loạt câu hỏi riêng của gia đình.</p>
+          <form id="admCsvForm" class="gate-form" style="margin-top:12px;">
+            <input id="csvFile" type="file" accept=".csv,text/csv" style="padding:10px;" required />
+            <button class="btn btn-primary" type="submit">Tải lên CSV</button>
+            <div id="csvMsg" class="adm-msg"></div>
+            <div id="csvErr" class="adm-err"></div>
+          </form>
+        </section>
+      </div>
+
+      <!-- Questions Table -->
+      <section class="panel">
+        <div class="section-head" style="margin-bottom:10px;">
+          <h2 class="panel-title" style="margin:0;">📚 Danh sách câu hỏi (<span id="qCount">0</span>)</h2>
+          <input id="qSearch" type="text" placeholder="Lọc theo mã hoặc nội dung..." style="max-width:260px;min-height:40px;" />
+        </div>
+        <div style="overflow-x:auto;max-height:460px;">
+          <table class="adm-table">
+            <thead>
+              <tr><th>Mã</th><th>Loại</th><th>Nội dung</th><th>Đáp án</th><th>Trạng thái</th><th></th></tr>
+            </thead>
+            <tbody id="qBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      let allQuestions = [];
+
+      function esc(s) {
+        return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+      }
+
+      async function api(url, opts = {}) {
+        const res = await fetch(url, { credentials: "same-origin", ...opts });
+        const text = await res.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (_) {}
+        if (!res.ok) throw new Error((data && data.message) || `Lỗi HTTP ${res.status}`);
+        return data;
+      }
+
+      async function loadDashboard() {
+        const settings = await api("/api/admin/family-settings");
+        $("setTitle").value = settings.familyTitle || "";
+        $("setRequireToken").checked = !!settings.requireInviteToken;
+        $("setStatus").textContent = settings.hasInviteToken
+          ? (settings.requireInviteToken ? "Đang bật bắt buộc Invite Token." : "Đã có Invite Token (đang tắt bắt buộc).")
+          : "Chưa đặt Invite Token — chỉ đang dùng mã PIN.";
+
+        allQuestions = await api("/api/admin/questions");
+        renderQuestions();
+        $("admLoginPanel").classList.add("hidden");
+        $("admDash").classList.remove("hidden");
+        $("admLogoutBtn").classList.remove("hidden");
+      }
+
+      function renderQuestions() {
+        const q = $("qSearch").value.trim().toLowerCase();
+        const filtered = q
+          ? allQuestions.filter(x => (x.code + " " + x.content).toLowerCase().includes(q))
+          : allQuestions;
+        $("qCount").textContent = filtered.length;
+        const body = $("qBody");
+        body.innerHTML = "";
+        filtered.slice(0, 120).forEach((item) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><code>${esc(item.code)}</code></td>
+            <td>${esc(item.type)}</td>
+            <td>${esc(item.content)}</td>
+            <td><strong>${esc(item.primaryAnswer)}</strong></td>
+            <td>${item.active ? "✅ Bật" : "⏸ Tắt"}</td>
+            <td><button class="btn btn-ghost btn-sm" type="button">${item.active ? "Tắt" : "Bật"}</button></td>
+          `;
+          tr.querySelector("button").onclick = async () => {
+            const updated = await api(`/api/admin/questions/${item.id}/status`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ active: !item.active })
+            });
+            const idx = allQuestions.findIndex(x => x.id === item.id);
+            if (idx >= 0) allQuestions[idx] = updated;
+            renderQuestions();
+          };
+          body.appendChild(tr);
+        });
+      }
+
+      $("admLoginForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("admLoginErr").textContent = "";
+        try {
+          await api("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: $("admUser").value.trim(), password: $("admPass").value })
+          });
+          await loadDashboard();
+        } catch (err) {
+          $("admLoginErr").textContent = err.message;
+        }
+      });
+
+      $("admLogoutBtn").addEventListener("click", async () => {
+        await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+        location.reload();
+      });
+
+      $("genTokenBtn").addEventListener("click", () => {
+        const chars = "abcdefghijkmnpqrstuvwxyz23456789";
+        let tok = "";
+        const buf = new Uint8Array(16);
+        crypto.getRandomValues(buf);
+        for (const b of buf) tok += chars[b % chars.length];
+        $("setToken").value = tok;
+        $("setRequireToken").checked = true;
+      });
+
+      $("admSettingsForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("setErr").textContent = "";
+        $("setStatus").textContent = "";
+        try {
+          const payload = {
+            familyTitle: $("setTitle").value.trim(),
+            newPin: $("setPin").value.trim(),
+            newInviteToken: $("setToken").value.trim(),
+            requireInviteToken: $("setRequireToken").checked
+          };
+          await api("/api/admin/family-settings", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          $("setStatus").textContent = "✅ Đã lưu! Cài đặt có hiệu lực ngay lập tức." +
+            (payload.newInviteToken ? ` Link mời mới: ${location.origin}/?k=${payload.newInviteToken}` : "");
+          $("setPin").value = "";
+        } catch (err) {
+          $("setErr").textContent = err.message;
+        }
+      });
+
+      $("admCsvForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("csvErr").textContent = "";
+        $("csvMsg").textContent = "";
+        const file = $("csvFile").files[0];
+        if (!file) return;
+        const fd = new FormData();
+        fd.append("file", file);
+        try {
+          const res = await api("/api/admin/questions/import-csv", { method: "POST", body: fd });
+          $("csvMsg").textContent = `✅ Đã nhập: ${res.importedCount ?? res.insertedCount ?? "thành công"} câu hỏi.`;
+          allQuestions = await api("/api/admin/questions");
+          renderQuestions();
+        } catch (err) {
+          $("csvErr").textContent = err.message;
+        }
+      });
+
+      $("qSearch").addEventListener("input", renderQuestions);
+
+      // Auto-load if already signed in as ADMIN
+      loadDashboard().catch(() => {});
+    })();
+  </script>
+</body>
+</html>

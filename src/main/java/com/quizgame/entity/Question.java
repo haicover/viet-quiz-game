@@ -30,6 +30,9 @@ public class Question {
     @Column(nullable = false, length = 32)
     private QuestionType type;
 
+    @Column(name = "topic_code", nullable = false, length = 32)
+    private String topicCode = "DO_MEO_DAN_GIAN";
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 
@@ -122,6 +125,10 @@ public class Question {
 
     public QuestionType getType() {
         return type;
+    }
+
+    public String getTopicCode() {
+        return topicCode;
     }
 
     public String getContent() {

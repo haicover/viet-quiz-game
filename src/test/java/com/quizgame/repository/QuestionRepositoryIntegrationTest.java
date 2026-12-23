@@ -47,10 +47,10 @@ class QuestionRepositoryIntegrationTest {
     @Test
     @WithMockUser(username = "tester", roles = "PLAYER")
     void seededQuestionsSatisfyAllModeCountsAndDataRules() throws Exception {
-        assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.FILL_BLANK)).isEqualTo(131);
-        assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.WORD_ARRANGEMENT)).isEqualTo(131);
-        assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.IMAGE_GUESS)).isEqualTo(131);
-        assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.MULTIPLE_CHOICE)).isEqualTo(131);
+        assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.FILL_BLANK)).isEqualTo(2000);
+        assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.WORD_ARRANGEMENT)).isEqualTo(1400);
+        assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.IMAGE_GUESS)).isEqualTo(600);
+        assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.MULTIPLE_CHOICE)).isEqualTo(6000);
 
         List<Question> mcQuestions = questionRepository.findByTypeAndActiveTrueOrderByCodeAsc(QuestionType.MULTIPLE_CHOICE);
         for (Question mc : mcQuestions) {
@@ -77,9 +77,9 @@ class QuestionRepositoryIntegrationTest {
         mockMvc.perform(get("/api/questions/summary"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.questionsPerSession").value(10))
-                .andExpect(jsonPath("$.activeCountsByType.FILL_BLANK").value(131))
-                .andExpect(jsonPath("$.activeCountsByType.WORD_ARRANGEMENT").value(131))
-                .andExpect(jsonPath("$.activeCountsByType.IMAGE_GUESS").value(131))
-                .andExpect(jsonPath("$.activeCountsByType.MULTIPLE_CHOICE").value(131));
+                .andExpect(jsonPath("$.activeCountsByType.FILL_BLANK").value(2000))
+                .andExpect(jsonPath("$.activeCountsByType.WORD_ARRANGEMENT").value(1400))
+                .andExpect(jsonPath("$.activeCountsByType.IMAGE_GUESS").value(600))
+                .andExpect(jsonPath("$.activeCountsByType.MULTIPLE_CHOICE").value(6000));
     }
 }

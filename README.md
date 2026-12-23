@@ -1,50 +1,36 @@
-# Hội Trí Việt — Quiz Game Tiếng Việt (Bản chạy thử nội bộ)
+# Nhà Mình Vui — Sân Chơi Gameshow Gia Đình Việt Nam
 
-Game đố vui tiếng Việt nội bộ (4 chế độ: Ca dao tục ngữ, Sắp xếp chữ cái, Nhìn hình đoán chữ, Đố mẹo 4 lựa chọn), xây dựng trên Java 21, Spring Boot, PostgreSQL, Flyway và HTML/CSS/JS thuần.
+Nền tảng gameshow riêng tư dành cho gia đình, hỗ trợ **chơi 1 mình** và **nhiều điện thoại vào phòng bằng mã 6 ký tự (realtime WebSocket/STOMP)**, xây dựng trên **Java 21, Spring Boot 3.4.3, PostgreSQL 16, Flyway và HTML/CSS/JS thuần**.
 
-## Yêu cầu môi trường
-- JDK 21 (`JAVA_HOME` trỏ tới JDK 21)
-- Maven 3.9+
-- Docker & Docker Compose
+## 5 Gameshow Việt Nam đã hoàn thiện
+1. **Ai là triệu phú** (VTV3): Bản nhanh (10 câu) / Bản chuẩn (15 câu), 2 mốc an toàn, 4 quyền trợ giúp (`50:50`, `Gọi người thân`, `Người đồng hành` bình chọn realtime, `Nhà thông thái` từ câu 6), dừng cuộc chơi.
+2. **Nhìn hình bắt chữ** (HanoiTV): Tái sử dụng 90+ hình SVG có sẵn, 4 vòng, gợi ý, phát hiện đáp án gần đúng/không dấu, chủ phòng bấm *"Tính đúng!"*.
+3. **Vua Tiếng Việt** (VTV3): 4 vòng (*Phản xạ*, *Giải nghĩa 4→1 điểm*, *Xâu chuỗi chạm thẻ âm tiết*, *Soán ngôi*), reset điểm mỗi vòng.
+4. **Nhanh như chớp** (HTV7): 2 phút trên con dốc trượt 10 nấc, sai rớt về nấc 0, tính chuỗi trả lời đúng liên tiếp dài nhất.
+5. **Chiếc nón kỳ diệu** (VTV3): Vòng quay Canvas 14 ô (điểm số & ô đặc biệt), lật chữ cái tiếng Việt, 3 lỗi mất điểm vòng, giải ô chữ.
 
-## Chạy bản Dev tại máy
-1. Sao chép `.env.example` thành `.env` và đổi mật khẩu nội bộ.
+## Bảo mật riêng tư 3 lớp
+- Chặn bot tìm kiếm: `robots.txt` (`Disallow: /`), header `X-Robots-Tag: noindex, nofollow, noarchive`, và thẻ meta `noindex`.
+- Tùy chọn **Invite Token** qua URL (`?k=MA_BI_MAT`). Bật bằng `FAMILY_REQUIRE_INVITE_TOKEN=true` và `FAMILY_INVITE_TOKEN=...` trong `.env`.
+- **Mã PIN gia đình 4–6 số** (không cần đăng ký tài khoản), giới hạn 5 lần thử sai/phút. Trang quản trị `/api/admin/**` vẫn tách riêng bằng tài khoản `ADMIN`.
+
+## Cách chạy nhanh tại máy
+1. Sao chép `.env.example` thành `.env` và đổi `POSTGRES_PASSWORD`, `FAMILY_PIN`, `ADMIN_BOOTSTRAP_PASSWORD`.
 2. Khởi động PostgreSQL:
    ```powershell
    docker compose up -d --wait
    ```
-3. Chạy kiểm thử (JUnit 5 + Testcontainers):
-   ```powershell
-   mvn test
-   ```
-4. Chạy ứng dụng:
+3. Chạy ứng dụng:
    ```powershell
    mvn spring-boot:run
    ```
-   Mở trình duyệt tại `http://localhost:8080/` và đăng nhập bằng tài khoản admin đã cấu hình trong `.env` (`ADMIN_BOOTSTRAP_USERNAME` / `ADMIN_BOOTSTRAP_PASSWORD`).
+   (Hoặc đóng gói: `mvn package -DskipTests` rồi chạy `java -jar target/viet-quiz-game-0.1.0-SNAPSHOT.jar`.)
+4. Mở `http://localhost:8080/` → nhập **Mã PIN gia đình** (mặc định dev là `2026` nếu chưa đổi) + tên hiển thị → tạo phòng & chia sẻ **mã 6 ký tự** cho người nhà.
 
-## Đóng gói & Chạy bản thử (`staging`)
-```powershell
-mvn package -DskipTests
-$env:SPRING_PROFILES_ACTIVE="staging"
-java -jar target/viet-quiz-game-0.1.0-SNAPSHOT.jar
-```
+## Cách chia sẻ link cho người nhà
+- **Chơi chung Wi-Fi ở nhà (LAN):** Xem IP máy tính bằng `ipconfig`, gửi người nhà địa chỉ `http://<IP-MAY-TINH>:8080/`.
+- **Chơi từ xa qua Internet (an toàn, có HTTPS miễn phí):** Cài `cloudflared` và chạy Cloudflare Tunnel trỏ về `http://localhost:8080`, sau đó bật `FAMILY_REQUIRE_INVITE_TOKEN=true` và chỉ gửi link `https://<ten-mien-cua-ban>/?k=<MA_BI_MAT>` kèm mã PIN cho người thân. Nếu nghi ngờ lộ link, đổi `FAMILY_PIN` hoặc `FAMILY_INVITE_TOKEN` và khởi động lại ứng dụng.
 
-## Backup database hằng ngày
+## Backup database
 - Windows: `.\scripts\backup-db.ps1`
 - Linux/macOS: `./scripts/backup-db.sh`
-
-## Lưu ý quan trọng trước khi mở công khai (Production Checklist)
-Bản hiện tại chỉ dùng **nội bộ có mời**. Trước khi mở công khai cho người dùng bên ngoài, **bắt buộc** rà soát và bổ sung:
-
-### 1. Pháp lý & Tuân thủ (rà lại cùng luật sư)
-- Xác thực **OTP** (số điện thoại/email) nếu chuyển sang mô hình tài khoản công khai.
-- **Giới hạn giờ chơi** theo quy định hiện hành.
-- **Phân loại độ tuổi** hiển thị rõ ràng trước khi vào game.
-- **Hồ sơ cấp phép** phát hành trò chơi điện tử trên mạng.
-- Rà soát lại **nguồn & giấy phép** toàn bộ câu ca dao, tục ngữ, hình ảnh trước khi bật `active = true`.
-
-### 2. Kỹ thuật & Vận hành
-- Chuyển từ Docker Compose local sang PostgreSQL managed/production có **HTTPS/TLS** (bật `Secure` cookie).
-- Cấu hình Redis/distributed rate limiter nếu chạy nhiều instance backend.
-- Thiết lập lịch chạy tự động hằng ngày cho `scripts/backup-db.ps1` hoặc `scripts/backup-db.sh`.

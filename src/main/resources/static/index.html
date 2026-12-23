@@ -1,313 +1,503 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hội Trí Việt — Đố Vui Tiếng Việt</title>
-    <link rel="stylesheet" href="/css/styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+  <title>Nhà Mình Vui — Gameshow Gia Đình Việt Nam</title>
+  <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-<div class="app-shell">
-    <header class="topbar">
-        <div class="brand">
-            <span class="brand-badge">NỘI BỘ</span>
-            <h1>Hội Trí Việt</h1>
+  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Top Header (shown when signed into family gate) -->
+    <header id="topbar" class="topbar hidden">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">🎪</span>
+        <div>
+          <h1 id="brandTitle" class="brand-title">Nhà Mình Vui</h1>
+          <p class="brand-sub">Sân chơi riêng của gia đình mình</p>
         </div>
-        <div class="topbar-meta">
-            <span id="healthBadge" class="status-pill">Đang kiểm tra máy chủ...</span>
-            <button id="soundToggleBtn" type="button" class="btn btn-ghost btn-sm">Âm thanh: Bật</button>
-            <span id="userBadge" class="status-pill hidden"></span>
-            <button id="leaderboardBtn" type="button" class="btn btn-ghost hidden">Bảng xếp hạng</button>
-            <button id="adminToggleBtn" type="button" class="btn btn-ghost hidden">Quản trị</button>
-            <button id="logoutBtn" type="button" class="btn btn-ghost hidden">Đăng xuất</button>
-        </div>
+      </div>
+      <div class="user-pill">
+        <a href="/admin.html" id="adminLinkBtn" class="btn btn-ghost btn-sm" style="text-decoration:none;" title="Quản trị gia đình">🛠️</a>
+        <button id="soundToggleBtn" class="btn btn-ghost btn-sm" type="button" title="Bật/tắt âm thanh hiệu ứng">🔊</button>
+        <span id="userAvatar" class="user-avatar">😀</span>
+        <span id="userName" class="user-name">Thành viên</span>
+        <button id="leaveBtn" class="btn btn-ghost btn-sm" type="button">Đổi người</button>
+      </div>
     </header>
 
-    <main class="stage">
-        <!-- Internal Invite-Only Login -->
-        <section id="loginView" class="card hidden">
-            <div class="hero-copy">
-                <h2>Đăng nhập nội bộ</h2>
-                <p>Phiên bản chạy thử chỉ dành cho thành viên được cấp tài khoản.</p>
+    <!-- View 1: Family PIN Gate -->
+    <main id="gateView" class="view">
+      <section class="gate-card">
+        <div class="gate-hero">
+          <span class="gate-icon" aria-hidden="true">🏠</span>
+          <h1 id="gateTitle">Nhà Mình Vui</h1>
+          <p class="gate-subtitle">Sân chơi gameshow tiếng Việt riêng tư cho gia đình.<br/>Nhập mã PIN và tên của bạn để vào sảnh nhé!</p>
+        </div>
+
+        <form id="enterForm" class="gate-form" autocomplete="off">
+          <div class="field">
+            <label for="pinInput">Mã PIN gia đình (4–6 số)</label>
+            <input id="pinInput" name="pin" type="password" inputmode="numeric" maxlength="6"
+                   placeholder="••••" required />
+          </div>
+
+          <div class="field">
+            <label for="nicknameInput">Tên hiển thị của bạn</label>
+            <input id="nicknameInput" name="nickname" type="text" maxlength="32"
+                   placeholder="Ví dụ: Ba, Mẹ, Bo, Bin, Cô Út..." required />
+          </div>
+
+          <div class="field">
+            <label>Chọn biểu tượng vui</label>
+            <div id="avatarPicker" class="avatar-picker" role="radiogroup" aria-label="Chọn avatar">
+              <button type="button" class="avatar-opt selected" data-avatar="😀">😀</button>
+              <button type="button" class="avatar-opt" data-avatar="😎">😎</button>
+              <button type="button" class="avatar-opt" data-avatar="🥰">🥰</button>
+              <button type="button" class="avatar-opt" data-avatar="🐯">🐯</button>
+              <button type="button" class="avatar-opt" data-avatar="🐰">🐰</button>
+              <button type="button" class="avatar-opt" data-avatar="🌟">🌟</button>
+              <button type="button" class="avatar-opt" data-avatar="🍀">🍀</button>
+              <button type="button" class="avatar-opt" data-avatar="🎉">🎉</button>
             </div>
-            <form id="loginForm" class="login-form">
-                <label>
-                    <span>Tên đăng nhập</span>
-                    <input id="loginUsername" type="text" autocomplete="username" required>
-                </label>
-                <label>
-                    <span>Mật khẩu</span>
-                    <input id="loginPassword" type="password" autocomplete="current-password" required>
-                </label>
-                <button type="submit" class="btn btn-primary">Đăng nhập</button>
-            </form>
-        </section>
+          </div>
 
-        <!-- Lobby / Mode Selection -->
-        <section id="lobbyView" class="card hidden">
-            <div class="hero-copy">
-                <h2>Chọn chế độ thi đấu</h2>
-                <p>Mỗi lượt gồm <strong>10 câu hỏi</strong>. Trả lời càng nhanh, điểm thưởng càng cao (<code>100 + Bonus</code>).</p>
-            </div>
+          <div id="gateError" class="alert alert-error hidden" role="alert"></div>
 
-            <div class="difficulty-bar" id="difficultyBar">
-                <span class="difficulty-label">Mức độ:</span>
-                <button type="button" class="diff-pill active" data-diff="ALL">Hỗn hợp (3 Dễ · 3 TB · 3 Khó · 1 Đặc biệt)</button>
-                <button type="button" class="diff-pill" data-diff="EASY">Dễ (x1.0)</button>
-                <button type="button" class="diff-pill" data-diff="MEDIUM">Trung bình (x1.2)</button>
-                <button type="button" class="diff-pill" data-diff="HARD">Khó (x1.5)</button>
-                <button type="button" class="diff-pill" data-diff="TOWER">Leo tháp (1–3 Dễ · 4–7 TB · 8–10 Khó)</button>
-            </div>
+          <button id="enterBtn" type="submit" class="btn btn-primary btn-lg btn-block">
+            Vào Sảnh Game 🚀
+          </button>
+        </form>
 
-            <div class="difficulty-bar hidden" id="levelBar">
-                <span class="difficulty-label">Cấp độ:</span>
-                <button type="button" class="level-pill active" data-level="">Ngẫu nhiên</button>
-                <button type="button" class="level-pill" data-level="1">1</button>
-                <button type="button" class="level-pill" data-level="2">2</button>
-                <button type="button" class="level-pill" data-level="3">3</button>
-                <button type="button" class="level-pill" data-level="4">4</button>
-                <button type="button" class="level-pill" data-level="5">5</button>
-                <button type="button" class="level-pill" data-level="6">6</button>
-                <button type="button" class="level-pill" data-level="7">7</button>
-                <button type="button" class="level-pill" data-level="8">8</button>
-                <button type="button" class="level-pill" data-level="9">9</button>
-                <button type="button" class="level-pill" data-level="10">10</button>
-            </div>
-
-            <div class="mode-grid" id="modeGrid">
-                <button class="mode-card" data-mode="FILL_BLANK">
-                    <span class="mode-tag">30 giây / câu</span>
-                    <h3>Ca dao, tục ngữ</h3>
-                    <p>Điền từ còn thiếu vào câu ca dao, tục ngữ quen thuộc.</p>
-                    <span class="mode-count" id="count-FILL_BLANK">Đang tải...</span>
-                </button>
-
-                <button class="mode-card" data-mode="WORD_ARRANGEMENT">
-                    <span class="mode-tag">30 giây / câu</span>
-                    <h3>Sắp xếp chữ cái</h3>
-                    <p>Ghép các chữ cái đã xáo thành từ hoặc cụm từ tiếng Việt đúng.</p>
-                    <span class="mode-count" id="count-WORD_ARRANGEMENT">Đang tải...</span>
-                </button>
-
-                <button class="mode-card" data-mode="IMAGE_GUESS">
-                    <span class="mode-tag">30 giây / câu</span>
-                    <h3>Nhìn hình đoán chữ</h3>
-                    <p>Quan sát hình minh hoạ và đoán cụm từ tương ứng.</p>
-                    <span class="mode-count" id="count-IMAGE_GUESS">Đang tải...</span>
-                </button>
-
-                <button class="mode-card" data-mode="MULTIPLE_CHOICE">
-                    <span class="mode-tag">15 giây / câu</span>
-                    <h3>Đố mẹo 4 lựa chọn</h3>
-                    <p>Chọn đáp án A, B, C hoặc D nhanh và chính xác.</p>
-                    <span class="mode-count" id="count-MULTIPLE_CHOICE">Đang tải...</span>
-                </button>
-            </div>
-        </section>
-
-        <!-- Active Gameplay -->
-        <section id="gameView" class="card hidden">
-            <div class="hud">
-                <div class="hud-item">
-                    <span class="hud-label">Chế độ</span>
-                    <strong id="hudMode">—</strong>
-                </div>
-                <div class="hud-item">
-                    <span class="hud-label">Câu</span>
-                    <strong id="hudProgress">0 / 10</strong>
-                </div>
-                <div class="hud-item">
-                    <span class="hud-label">Tổng điểm</span>
-                    <strong id="hudScore" class="score-value">0</strong>
-                </div>
-                <div class="hud-item timer-box">
-                    <span class="hud-label">Thời gian</span>
-                    <strong id="hudTimer">--s</strong>
-                </div>
-            </div>
-
-            <div class="timer-bar-track">
-                <div id="timerBar" class="timer-bar-fill"></div>
-            </div>
-
-            <div class="question-stage">
-                <div class="question-meta">
-                    <span id="questionDiffBadge" class="status-pill"></span>
-                    <span id="lifelineBadge" class="status-pill">Trợ giúp: 2 / 2</span>
-                    <span id="streakBadge" class="status-pill streak-pill hidden">Chuỗi: 0</span>
-                </div>
-                <p id="questionPrompt" class="question-prompt"></p>
-
-                <div id="lifelineBar" class="lifeline-bar">
-                    <button id="btnHint" type="button" class="btn btn-ghost btn-sm hidden">Gợi ý (70% điểm)</button>
-                    <button id="btnFifty" type="button" class="btn btn-ghost btn-sm hidden">50:50 (70% điểm)</button>
-                    <button id="btnPoll" type="button" class="btn btn-ghost btn-sm hidden">Hỏi khán giả (70% điểm)</button>
-                    <button id="btnExtraTime" type="button" class="btn btn-ghost btn-sm">+10 giây (70% điểm)</button>
-                    <button id="btnSkipQuestion" type="button" class="btn btn-ghost btn-sm">Đổi câu (1 lần/lượt)</button>
-                </div>
-
-                <div id="hintBox" class="hint-box hidden"></div>
-                <div id="pollBox" class="poll-box hidden"></div>
-
-                <!-- WORD_ARRANGEMENT scrambled letters -->
-                <div id="scrambleBox" class="scramble-box hidden">
-                    <span class="scramble-label">Chữ cái gợi ý:</span>
-                    <div id="scrambleText" class="scramble-letters"></div>
-                </div>
-
-                <!-- IMAGE_GUESS image area -->
-                <div id="imageBox" class="image-box hidden">
-                    <div id="imageLoadingNotice" class="image-status">Đang tải hình... (chưa tính giờ)</div>
-                    <img id="questionImage" alt="Hình câu đố" class="hidden">
-                </div>
-
-                <!-- Answer letter underscore mask (all text modes) -->
-                <div id="answerMaskBox" class="answer-mask-box hidden"></div>
-
-                <!-- Text Answer Form (FILL_BLANK, WORD_ARRANGEMENT, IMAGE_GUESS) -->
-                <form id="textAnswerForm" class="answer-form hidden">
-                    <input
-                            id="answerInput"
-                            type="text"
-                            autocomplete="off"
-                            placeholder="Nhập đáp án tiếng Việt có dấu rồi nhấn Enter..."
-                    >
-                    <button id="submitTextBtn" type="submit" class="btn btn-primary">Gửi đáp án</button>
-                </form>
-
-                <!-- Multiple Choice Options -->
-                <div id="choicesGrid" class="choices-grid hidden"></div>
-            </div>
-
-            <!-- Feedback after question finishes -->
-            <div id="feedbackBox" class="feedback-box hidden">
-                <div id="feedbackTitle" class="feedback-title"></div>
-                <p id="feedbackAnswer" class="feedback-detail"></p>
-                <p id="feedbackExplanation" class="feedback-explanation"></p>
-            </div>
-
-            <div class="stage-actions">
-                <button id="abandonBtn" type="button" class="btn btn-ghost">Dừng lượt chơi</button>
-                <button id="nextBtn" type="button" class="btn btn-primary hidden">Câu tiếp theo</button>
-            </div>
-        </section>
-
-        <!-- Session Summary -->
-        <section id="summaryView" class="card hidden">
-            <div class="summary-box">
-                <span id="summaryStatusBadge" class="status-pill">HOÀN THÀNH</span>
-                <h2>Kết quả lượt chơi</h2>
-                <div class="summary-stats">
-                    <div class="stat-tile">
-                        <span>Tổng điểm</span>
-                        <strong id="summaryScore">0</strong>
-                    </div>
-                    <div class="stat-tile">
-                        <span>Số câu đã kết thúc</span>
-                        <strong id="summaryCount">0 / 10</strong>
-                    </div>
-                    <div class="stat-tile">
-                        <span>Đổi hình lỗi</span>
-                        <strong id="summaryReplacements">0 / 2</strong>
-                    </div>
-                </div>
-                <button id="backLobbyBtn" type="button" class="btn btn-primary">Chơi lượt mới</button>
-            </div>
-        </section>
-
-        <!-- Internal Leaderboard -->
-        <section id="leaderboardView" class="card hidden">
-            <div class="admin-header">
-                <h2>Bảng xếp hạng nội bộ</h2>
-                <button id="closeLeaderboardBtn" type="button" class="btn btn-ghost">Quay lại chơi</button>
-            </div>
-            <div class="difficulty-bar" id="leaderboardFilterBar">
-                <button type="button" class="diff-pill active" data-lb-mode="">Tất cả</button>
-                <button type="button" class="diff-pill" data-lb-mode="FILL_BLANK">Ca dao, tục ngữ</button>
-                <button type="button" class="diff-pill" data-lb-mode="WORD_ARRANGEMENT">Sắp xếp chữ cái</button>
-                <button type="button" class="diff-pill" data-lb-mode="IMAGE_GUESS">Nhìn hình đoán chữ</button>
-                <button type="button" class="diff-pill" data-lb-mode="MULTIPLE_CHOICE">Đố mẹo</button>
-            </div>
-            <div class="admin-table-wrap">
-                <table class="admin-table">
-                    <thead>
-                    <tr>
-                        <th>Hạng</th>
-                        <th>Người chơi</th>
-                        <th>Chế độ</th>
-                        <th>Mức độ</th>
-                        <th>Chuỗi cao nhất</th>
-                        <th>Điểm</th>
-                    </tr>
-                    </thead>
-                    <tbody id="leaderboardBody"></tbody>
-                </table>
-            </div>
-        </section>
-
-        <!-- Admin Panel (ROLE_ADMIN only) -->
-        <section id="adminView" class="card hidden">
-            <div class="admin-header">
-                <h2>Bảng quản trị nội bộ</h2>
-                <button id="closeAdminBtn" type="button" class="btn btn-ghost">Quay lại chơi</button>
-            </div>
-
-            <div class="admin-block">
-                <h3>Tạo tài khoản người chơi (tên giả)</h3>
-                <form id="createUserForm" class="admin-form">
-                    <input id="newUsername" type="text" placeholder="username (vd: nguoichoi01)" required>
-                    <input id="newDisplayName" type="text" placeholder="Tên hiển thị" required>
-                    <input id="newPassword" type="password" placeholder="Mật khẩu (>= 8 ký tự)" required>
-                    <select id="newRole">
-                        <option value="PLAYER">PLAYER</option>
-                        <option value="ADMIN">ADMIN</option>
-                    </select>
-                    <button type="submit" class="btn btn-primary">Tạo tài khoản</button>
-                </form>
-            </div>
-
-            <div class="admin-block">
-                <h3>Import câu hỏi từ file CSV</h3>
-                <p class="admin-hint">Bắt buộc có nguồn mới được bật; trắc nghiệm phải đủ 4 lựa chọn A, B, C, D.</p>
-                <form id="csvImportForm" class="csv-form">
-                    <input id="csvFileInput" type="file" accept=".csv,text/csv" required>
-                    <button type="submit" class="btn btn-primary btn-sm">Import CSV</button>
-                    <a href="/templates/questions_sample.csv" download="questions_sample.csv" class="btn btn-ghost btn-sm">Tải file CSV mẫu</a>
-                </form>
-                <div id="csvImportResult" class="csv-result hidden"></div>
-            </div>
-
-            <div class="admin-block">
-                <h3>Quản lý câu hỏi (Bật / Tắt)</h3>
-                <div class="admin-table-wrap">
-                    <table class="admin-table">
-                        <thead>
-                        <tr>
-                            <th>Mã</th>
-                            <th>Chế độ</th>
-                            <th>Nội dung</th>
-                            <th>Độ khó</th>
-                            <th>Cấp</th>
-                            <th>Kiểm chứng</th>
-                            <th>Trạng thái</th>
-                            <th>Thao tác</th>
-                        </tr>
-                        </thead>
-                        <tbody id="adminQuestionsBody"></tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div class="admin-block">
-                <h3>Nhật ký thao tác quản trị gần nhất</h3>
-                <div id="auditLogList" class="audit-list"></div>
-            </div>
-        </section>
-
-        <div id="toast" class="toast hidden"></div>
+        <p class="gate-footnote">🔒 Link riêng tư · Không hiển thị trên Google · Không cần đăng ký tài khoản</p>
+      </section>
     </main>
-</div>
 
-<script src="/js/app.js"></script>
+    <!-- View 2: Lobby -->
+    <main id="lobbyView" class="view hidden">
+      <!-- Quick Join Bar -->
+      <section class="panel join-bar">
+        <div class="join-bar-text">
+          <h2>Vào phòng cả nhà đang mở</h2>
+          <p>Nhập mã phòng 6 ký tự trên màn hình TV hoặc điện thoại của chủ phòng.</p>
+        </div>
+        <form id="joinRoomForm" class="join-form">
+          <input id="roomCodeInput" type="text" maxlength="8" placeholder="VD: A7K9P2" required />
+          <button type="submit" class="btn btn-gold">Vào phòng</button>
+        </form>
+      </section>
+
+      <!-- Topic Filter -->
+      <section class="section-block">
+        <div class="section-head">
+          <h2>Chọn chủ đề Việt Nam</h2>
+          <span class="hint">Áp dụng khi bạn tạo phòng mới</span>
+        </div>
+        <div id="topicChips" class="chip-grid"></div>
+      </section>
+
+      <!-- Gameshow Cards -->
+      <section class="section-block">
+        <div class="section-head">
+          <h2>5 Gameshow Kinh Điển</h2>
+          <span class="hint">Chọn 1 trò để tạo phòng chơi ngay</span>
+        </div>
+        <div id="gamesGrid" class="games-grid"></div>
+      </section>
+
+      <div id="lobbyError" class="alert alert-error hidden" role="alert"></div>
+
+      <!-- Family Hall of Fame -->
+      <section class="panel" style="margin-top:24px;">
+        <h3 class="panel-title">🏅 Bảng Vàng Gia Đình (20 trận gần nhất)</h3>
+        <ul id="familyHistoryList" class="player-list"></ul>
+      </section>
+    </main>
+
+    <!-- View 3: Realtime Room Waiting Lobby -->
+    <main id="roomView" class="view hidden">
+      <div class="room-toolbar">
+        <button id="backToLobbyBtn" class="btn btn-ghost" type="button">← Về sảnh chọn game</button>
+        <div id="wsBadge" class="ws-badge ws-connecting">Đang kết nối...</div>
+      </div>
+
+      <section class="panel room-hero">
+        <div>
+          <p class="room-game-tag"><span id="roomGameIcon">🏆</span> <span id="roomGameTitle">Ai là triệu phú</span></p>
+          <div class="room-code-wrap">
+            <span class="room-code-label">MÃ PHÒNG:</span>
+            <strong id="roomCodeDisplay" class="room-code">------</strong>
+          </div>
+          <p id="roomStatusText" class="room-status">Đang chờ mọi người vào phòng...</p>
+        </div>
+        <div class="room-actions">
+          <button id="copyCodeBtn" class="btn btn-gold" type="button">📋 Sao chép mã</button>
+          <button id="copyLinkBtn" class="btn btn-ghost" type="button">🔗 Chép link mời</button>
+          <button id="showQrBtn" class="btn btn-ghost" type="button">📱 Mã QR</button>
+          <button id="startRoomBtn" class="btn btn-primary btn-lg hidden" type="button">Bắt đầu chơi ▶</button>
+        </div>
+      </section>
+
+      <section id="qrPanel" class="panel qr-panel hidden">
+        <p class="panel-title" style="margin-bottom:10px;">Quét mã QR bằng điện thoại để vào phòng</p>
+        <div class="qr-box">
+          <img id="qrImage" src="" alt="Mã QR vào phòng chơi" width="200" height="200" />
+        </div>
+        <p id="qrLinkText" class="hint" style="word-break:break-all;margin:10px 0 0;"></p>
+      </section>
+
+      <div class="room-grid">
+        <section class="panel">
+          <h3 class="panel-title">Thành viên trong phòng (<span id="playerCount">0</span>)</h3>
+          <ul id="playerList" class="player-list"></ul>
+        </section>
+
+        <section class="panel">
+          <h3 class="panel-title">Cài đặt ván chơi</h3>
+          <div class="settings-summary">
+            <div class="setting-row">
+              <span>Chế độ:</span>
+              <strong id="roomVariantLabel">Bản nhanh</strong>
+            </div>
+            <div class="setting-row">
+              <span>Chủ đề:</span>
+              <strong id="roomTopicLabel">Tất cả chủ đề VN</strong>
+            </div>
+          </div>
+          <div id="hostControls" class="host-controls hidden">
+            <label for="roomGameSelect">Đổi trò chơi (giữ nguyên phòng & người nhà)</label>
+            <select id="roomGameSelect">
+              <option value="MILLIONAIRE">🏆 Ai là triệu phú</option>
+              <option value="IMAGE_GUESS">🖼️ Nhìn hình bắt chữ</option>
+              <option value="VUA_TIENG_VIET">📚 Vua Tiếng Việt</option>
+              <option value="NHANH_NHU_CHOP">⚡ Nhanh như chớp</option>
+              <option value="CHIEC_NON_KY_DIEU">🎡 Chiếc nón kỳ diệu</option>
+            </select>
+            <label for="variantSelect">Thời lượng</label>
+            <select id="variantSelect">
+              <option value="QUICK">Bản nhanh (5–10 phút, hợp cả nhà)</option>
+              <option value="CLASSIC">Bản chuẩn TV (15–25 phút)</option>
+            </select>
+            <label for="roomTopicSelect">Chủ đề câu hỏi</label>
+            <select id="roomTopicSelect"></select>
+          </div>
+          <p id="guestWaitNote" class="hint" style="margin-top:12px;">Chỉ chủ phòng (👑) mới thay đổi được cài đặt và bấm bắt đầu.</p>
+        </section>
+      </div>
+
+      <section id="stagePlaceholder" class="panel stage-notice hidden">
+        <h2>🎬 Ván chơi đang diễn ra!</h2>
+        <p>Đang đồng bộ sân khấu realtime cùng cả nhà...</p>
+      </section>
+
+      <div id="roomError" class="alert alert-error hidden" role="alert"></div>
+    </main>
+
+    <!-- View 4: Millionaire Stage (Ai là triệu phú) -->
+    <main id="millionaireView" class="view hidden">
+      <div class="room-toolbar">
+        <button id="milExitBtn" class="btn btn-ghost" type="button">← Về sảnh</button>
+        <div class="mil-top-stats">
+          <span class="mil-pill">Phòng: <strong id="milRoomCode">------</strong></span>
+          <span class="mil-pill">Đang giữ: <strong id="milSafePrize">0 đ</strong></span>
+        </div>
+      </div>
+
+      <div class="mil-layout">
+        <!-- Main Stage -->
+        <section class="mil-stage panel">
+          <!-- Lifelines Bar -->
+          <div class="lifelines-bar">
+            <button id="ll5050" class="ll-btn" type="button" data-ll="FIFTY_FIFTY">50:50</button>
+            <button id="llPhone" class="ll-btn" type="button" data-ll="PHONE_FRIEND">📞 Gọi người thân</button>
+            <button id="llCompanion" class="ll-btn" type="button" data-ll="COMPANION">👥 Đồng hành</button>
+            <button id="llWise" class="ll-btn" type="button" data-ll="WISE_PANEL">🎓 Thông thái</button>
+            <button id="milWalkAwayBtn" class="ll-btn ll-walk" type="button">🏳️ Dừng chơi</button>
+          </div>
+
+          <div id="milHintBanner" class="mil-hint hidden"></div>
+
+          <!-- Audience Live Poll Panel -->
+          <div id="milVotePanel" class="mil-vote-panel hidden">
+            <p class="mil-vote-title">📊 Kết quả bình chọn từ cả nhà (<span id="milVoteTotal">0</span>)</p>
+            <div id="milVoteBars" class="mil-vote-bars"></div>
+            <div id="milAudienceButtons" class="mil-audience-btns hidden">
+              <p class="hint" style="margin:6px 0;">Bấm chọn để trợ giúp người ngồi ghế nóng:</p>
+              <div class="aud-btn-row">
+                <button type="button" class="btn btn-gold btn-sm" data-vote="A">A</button>
+                <button type="button" class="btn btn-gold btn-sm" data-vote="B">B</button>
+                <button type="button" class="btn btn-gold btn-sm" data-vote="C">C</button>
+                <button type="button" class="btn btn-gold btn-sm" data-vote="D">D</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Question Card -->
+          <div class="mil-q-meta">
+            <span>Câu <strong id="milQNum">1</strong> / <span id="milQTotal">10</span></span>
+            <span class="mil-q-prize" id="milQPrize">1.000.000 đ</span>
+          </div>
+          <div class="mil-question-box">
+            <p id="milQuestionText">Đang tải câu hỏi...</p>
+          </div>
+
+          <!-- 4 Choices -->
+          <div id="milChoices" class="mil-choices"></div>
+
+          <!-- Explanation & Next -->
+          <div id="milFeedback" class="mil-feedback hidden">
+            <p id="milFeedbackTitle" class="mil-fb-title"></p>
+            <p id="milExplanation" class="mil-fb-exp"></p>
+            <div id="milFinalActions" class="mil-fb-actions">
+              <button id="milNextBtn" class="btn btn-gold btn-lg hidden" type="button">Câu tiếp theo →</button>
+              <button id="milRestartBtn" class="btn btn-primary btn-lg hidden" type="button">Chơi ván mới 🔄</button>
+            </div>
+          </div>
+
+          <p id="milSpectatorNote" class="hint hidden" style="text-align:center;margin-top:12px;">
+            👀 Bạn đang ở chế độ khán giả cổ vũ — khi chủ phòng dùng quyền <strong>Đồng hành</strong>, bạn có thể bấm bình chọn trực tiếp!
+          </p>
+          <div id="milError" class="alert alert-error hidden" role="alert"></div>
+        </section>
+
+        <!-- Prize Ladder -->
+        <aside class="mil-ladder panel">
+          <h3 class="panel-title" style="text-align:center;margin-bottom:10px;">Thang tiền thưởng</h3>
+          <ol id="milLadderList" class="ladder-list"></ol>
+        </aside>
+      </div>
+    </main>
+
+    <!-- View 5: Image Guess Stage (Nhìn hình bắt chữ) -->
+    <main id="imageGuessView" class="view hidden">
+      <div class="room-toolbar">
+        <button id="igExitBtn" class="btn btn-ghost" type="button">← Về sảnh</button>
+        <div class="mil-top-stats">
+          <span class="mil-pill">Phòng: <strong id="igRoomCode">------</strong></span>
+          <span class="mil-pill" id="igRoundLabel">Vòng 1: Ngẫu hứng</span>
+        </div>
+      </div>
+
+      <div class="ig-layout">
+        <section class="panel ig-stage">
+          <div class="mil-q-meta">
+            <span>Hình <strong id="igQNum">1</strong> / <span id="igQTotal">8</span></span>
+            <span id="igPrompt" class="hint"></span>
+          </div>
+
+          <div class="ig-canvas-wrap">
+            <img id="igImage" src="" alt="Hình câu đố" />
+          </div>
+
+          <div id="igMask" class="ig-mask">_ _ _</div>
+          <div id="igHintBanner" class="mil-hint hidden"></div>
+
+          <form id="igGuessForm" class="ig-guess-form" autocomplete="off">
+            <input id="igGuessInput" type="text" placeholder="Nhập đáp án của bạn..." maxlength="80" />
+            <button id="igGuessBtn" type="submit" class="btn btn-primary">Đoán ngay!</button>
+          </form>
+
+          <div id="igHostBar" class="ig-host-bar hidden">
+            <button id="igHintBtn" type="button" class="btn btn-gold btn-sm">💡 Mở gợi ý</button>
+            <button id="igSkipBtn" type="button" class="btn btn-ghost btn-sm">⏭ Hiện đáp án / Bỏ qua</button>
+          </div>
+
+          <div id="igFeedback" class="mil-feedback hidden">
+            <p id="igFeedbackTitle" class="mil-fb-title"></p>
+            <p id="igAnswerReveal" class="ig-answer-reveal"></p>
+            <p id="igExplanation" class="mil-fb-exp"></p>
+            <div class="mil-fb-actions">
+              <button id="igNextBtn" class="btn btn-gold btn-lg hidden" type="button">Hình tiếp theo →</button>
+              <button id="igRestartBtn" class="btn btn-primary btn-lg hidden" type="button">Chơi ván mới 🔄</button>
+            </div>
+          </div>
+
+          <div id="igError" class="alert alert-error hidden" role="alert"></div>
+        </section>
+
+        <aside class="ig-sidebar">
+          <section class="panel" style="margin-bottom:16px;">
+            <h3 class="panel-title">🏆 Bảng điểm cả nhà</h3>
+            <ul id="igScoreboard" class="player-list"></ul>
+          </section>
+
+          <section class="panel">
+            <h3 class="panel-title">💬 Lượt đoán gần nhất</h3>
+            <ul id="igGuessList" class="ig-guess-list"></ul>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <!-- View 6: Vua Tiếng Việt Stage -->
+    <main id="vtvView" class="view hidden">
+      <div class="room-toolbar">
+        <button id="vtvExitBtn" class="btn btn-ghost" type="button">← Về sảnh</button>
+        <div class="mil-top-stats">
+          <span class="mil-pill">Phòng: <strong id="vtvRoomCode">------</strong></span>
+          <span class="mil-pill hidden" id="vtvTimerPill">⏱ <strong id="vtvTimer">01:30</strong></span>
+          <span class="mil-pill" id="vtvPointBadge">+1 điểm</span>
+        </div>
+      </div>
+
+      <div class="vtv-stepper">
+        <span class="vtv-step" data-r="1">V1: Phản xạ</span>
+        <span class="vtv-step" data-r="2">V2: Giải nghĩa</span>
+        <span class="vtv-step" data-r="3">V3: Xâu chuỗi</span>
+        <span class="vtv-step" data-r="4">V4: Soán ngôi</span>
+      </div>
+
+      <div class="ig-layout">
+        <section class="panel">
+          <h2 id="vtvRoundTitle" style="margin:0 0 4px;color:var(--gold-strong);">Vòng 1: Phản xạ</h2>
+          <p id="vtvRoundSub" class="hint" style="margin:0 0 14px;"></p>
+
+          <div class="mil-q-meta">
+            <span>Câu <strong id="vtvQNum">1</strong> / <span id="vtvQTotal">5</span></span>
+            <span id="vtvHint" class="hint"></span>
+          </div>
+
+          <div class="mil-question-box">
+            <p id="vtvPrompt">Đang tải câu hỏi...</p>
+          </div>
+
+          <!-- Round 3: Tap-to-order tiles -->
+          <div id="vtvScrambleArea" class="hidden">
+            <div id="vtvChosenTray" class="vtv-tray"></div>
+            <div id="vtvTokenPool" class="vtv-pool"></div>
+            <div class="vtv-scramble-actions">
+              <button id="vtvClearTilesBtn" class="btn btn-ghost btn-sm" type="button">Xếp lại</button>
+              <button id="vtvSubmitTilesBtn" class="btn btn-primary" type="button">Chốt câu trả lời</button>
+            </div>
+          </div>
+
+          <!-- Rounds 1, 2, 4: Text input -->
+          <form id="vtvAnswerForm" class="ig-guess-form" autocomplete="off">
+            <input id="vtvAnswerInput" type="text" placeholder="Nhập đáp án tiếng Việt..." maxlength="80" />
+            <button id="vtvAnswerBtn" type="submit" class="btn btn-primary">Trả lời</button>
+          </form>
+
+          <div id="vtvHostBar" class="ig-host-bar hidden">
+            <button id="vtvSkipBtn" type="button" class="btn btn-ghost btn-sm">⏭ Bỏ qua / Hiện đáp án</button>
+          </div>
+
+          <div id="vtvFeedback" class="mil-feedback hidden">
+            <p id="vtvFeedbackTitle" class="mil-fb-title"></p>
+            <p id="vtvAnswerReveal" class="ig-answer-reveal"></p>
+            <p id="vtvExplanation" class="mil-fb-exp"></p>
+            <div class="mil-fb-actions">
+              <button id="vtvNextBtn" class="btn btn-gold btn-lg hidden" type="button">Tiếp tục →</button>
+              <button id="vtvRestartBtn" class="btn btn-primary btn-lg hidden" type="button">Chơi ván mới 🔄</button>
+            </div>
+          </div>
+
+          <div id="vtvError" class="alert alert-error hidden" role="alert"></div>
+        </section>
+
+        <aside class="panel">
+          <h3 class="panel-title">📊 Điểm vòng hiện tại</h3>
+          <p class="hint" style="margin:-8px 0 12px;">Điểm được làm mới về 0 mỗi khi sang vòng mới.</p>
+          <ul id="vtvScoreboard" class="player-list"></ul>
+        </aside>
+      </div>
+    </main>
+
+    <!-- View 7: Nhanh như chớp Stage -->
+    <main id="nhanhView" class="view hidden">
+      <div class="room-toolbar">
+        <button id="nncExitBtn" class="btn btn-ghost" type="button">← Về sảnh</button>
+        <div class="mil-top-stats">
+          <span class="mil-pill">⏱ <strong id="nncTimer">02:00</strong></span>
+          <span class="mil-pill">👉 Lượt: <strong id="nncTurnPlayer">-</strong></span>
+          <span class="mil-pill">🏆 Kỷ lục chuỗi: <strong id="nncBest">0</strong></span>
+        </div>
+      </div>
+
+      <div class="ig-layout">
+        <section class="panel">
+          <div class="mil-q-meta">
+            <span>Câu <strong id="nncQNum">1</strong> / <span id="nncQTotal">12</span></span>
+            <span class="hint">Không được bỏ qua — sai rớt về nấc 0!</span>
+          </div>
+          <div class="mil-question-box">
+            <p id="nncQuestionText">Đang tải câu hỏi...</p>
+          </div>
+          <div id="nncChoices" class="mil-choices"></div>
+          <div id="nncFeedback" class="mil-hint hidden" style="margin-top:14px;"></div>
+          <div class="mil-fb-actions" style="margin-top:14px;">
+            <button id="nncRestartBtn" class="btn btn-primary btn-lg hidden" type="button">Chơi ván mới 🔄</button>
+          </div>
+          <div id="nncError" class="alert alert-error hidden" role="alert"></div>
+        </section>
+
+        <aside class="panel">
+          <h3 class="panel-title" style="text-align:center;">🛝 Con dốc 10 nấc</h3>
+          <ol id="nncSlope" class="nnc-slope"></ol>
+        </aside>
+      </div>
+    </main>
+
+    <!-- View 8: Chiếc nón kỳ diệu Stage -->
+    <main id="cnView" class="view hidden">
+      <div class="room-toolbar">
+        <button id="cnExitBtn" class="btn btn-ghost" type="button">← Về sảnh</button>
+        <div class="mil-top-stats">
+          <span class="mil-pill">Phòng: <strong id="cnRoomCode">------</strong></span>
+          <span class="mil-pill">Vòng <strong id="cnRoundNum">1</strong>/<span id="cnRoundTotal">3</span></span>
+        </div>
+      </div>
+
+      <div id="cnBanner" class="mil-hint" style="text-align:center;">Đang khởi tạo vòng quay...</div>
+
+      <div class="cn-layout">
+        <section class="panel cn-wheel-panel">
+          <div class="cn-wheel-wrap">
+            <div class="cn-pointer" aria-hidden="true">▼</div>
+            <canvas id="cnWheelCanvas" width="320" height="320"></canvas>
+          </div>
+          <button id="cnSpinBtn" class="btn btn-gold btn-lg btn-block" type="button">🎡 Quay chiếc nón!</button>
+          <button id="cnSkipTurnBtn" class="btn btn-ghost btn-sm btn-block hidden" type="button" style="margin-top:8px;">⏭ Bỏ qua lượt người vắng</button>
+          <p id="cnLastWheel" class="hint" style="text-align:center;margin:8px 0 0;"></p>
+        </section>
+
+        <section class="panel">
+          <p class="hint" style="margin:0 0 6px;">Gợi ý: <strong id="cnHint" style="color:var(--gold-strong);"></strong></p>
+          <div id="cnBoard" class="cn-board">▢ ▢ ▢</div>
+
+          <div id="cnKeyboard" class="cn-keyboard"></div>
+
+          <form id="cnSolveForm" class="ig-guess-form" autocomplete="off" style="margin-top:12px;">
+            <input id="cnSolveInput" type="text" placeholder="Giải luôn ô chữ nếu đã đoán ra..." maxlength="80" />
+            <button id="cnSolveBtn" type="submit" class="btn btn-primary">Giải ô chữ</button>
+          </form>
+
+          <button id="cnNextRoundBtn" class="btn btn-gold btn-lg btn-block hidden" type="button" style="margin-top:12px;">Vòng tiếp theo →</button>
+
+          <h3 class="panel-title" style="margin:18px 0 10px;">Lượt chơi & Điểm vòng</h3>
+          <ul id="cnPlayers" class="player-list"></ul>
+          <div id="cnError" class="alert alert-error hidden" role="alert"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Shared Podium / Celebration Modal (E3) -->
+  <div id="podiumModal" class="podium-overlay hidden" role="dialog" aria-modal="true">
+    <div class="podium-card">
+      <div class="confetti-row" aria-hidden="true">🎉✨🎊🏆🎊✨🎉</div>
+      <h2 id="podiumTitle" class="podium-title">Tổng kết ván chơi</h2>
+      <div id="podiumList" class="podium-list"></div>
+      <div class="podium-actions">
+        <button id="podiumBackLobbyBtn" class="btn btn-gold" type="button">🔄 Đổi game trong phòng</button>
+        <button id="podiumCloseBtn" class="btn btn-ghost" type="button">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
 </body>
 </html>
