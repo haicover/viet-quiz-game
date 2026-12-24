@@ -786,6 +786,7 @@
     voiceOn: true,
     audioOn: true,
     pendingChoice: null,
+    submitting: false,
     lastSpokenKey: "",
     timerId: null,
     timerSec: 0,
@@ -888,6 +889,7 @@
     },
     resetAll() {
       this.pendingChoice = null;
+      this.submitting = false;
       this.lastSpokenKey = "";
       this.stopTimer();
       this.stopSpeech();
@@ -1011,9 +1013,10 @@
       else if (m.correctChoice && c.label === m.selectedChoice && m.selectedChoice !== m.correctChoice) {
         btn.classList.add("wrong");
       }
-      btn.disabled = !active || !isQuestion || c.eliminated;
+      btn.disabled = !active || !isQuestion || c.eliminated || milStudio.submitting;
       btn.innerHTML = `<span class="mil-choice-label">${esc(c.label)}:</span><span>${esc(c.text)}</span>`;
       btn.onclick = () => {
+        if (milStudio.submitting) return;
         if (milStudio.pendingChoice === c.label) {
           milStudio.pendingChoice = null;
           if ($("milConfirmBar")) $("milConfirmBar").classList.add("hidden");
@@ -1077,7 +1080,12 @@
   }
 
   async function submitMillionaireAnswer(choice) {
-    if (!state.currentRoom) return;
+    if (!state.currentRoom || milStudio.submitting) return;
+    milStudio.submitting = true;
+    // Immediately disable choice & confirm buttons to prevent double-submit 409
+    document.querySelectorAll(".mil-choice-btn, #milConfirmLockBtn, #milConfirmCancelBtn").forEach((el) => {
+      el.disabled = true;
+    });
     showError("milError", "");
     try {
       const updated = await api(`/api/rooms/${state.currentRoom.roomCode}/millionaire/answer`, {
@@ -1104,7 +1112,12 @@
       state.milState = updated;
       renderMillionaire(updated);
     } catch (err) {
+      // If state was already changed on server (e.g. duplicate click / stale tab), resync cleanly
+      await loadMillionaireState(state.currentRoom.roomCode);
       showError("milError", err.message);
+    } finally {
+      milStudio.submitting = false;
+      if (state.milState) renderMillionaire(state.milState);
     }
   }
 
