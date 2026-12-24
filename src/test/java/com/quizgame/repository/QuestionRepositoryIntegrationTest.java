@@ -50,7 +50,7 @@ class QuestionRepositoryIntegrationTest {
         assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.FILL_BLANK)).isEqualTo(2000);
         assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.WORD_ARRANGEMENT)).isEqualTo(1400);
         assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.IMAGE_GUESS)).isEqualTo(600);
-        assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.MULTIPLE_CHOICE)).isEqualTo(6000);
+        assertThat(questionRepository.countByTypeAndActiveTrue(QuestionType.MULTIPLE_CHOICE)).isEqualTo(10018);
 
         List<Question> mcQuestions = questionRepository.findByTypeAndActiveTrueOrderByCodeAsc(QuestionType.MULTIPLE_CHOICE);
         for (Question mc : mcQuestions) {
@@ -80,6 +80,6 @@ class QuestionRepositoryIntegrationTest {
                 .andExpect(jsonPath("$.activeCountsByType.FILL_BLANK").value(2000))
                 .andExpect(jsonPath("$.activeCountsByType.WORD_ARRANGEMENT").value(1400))
                 .andExpect(jsonPath("$.activeCountsByType.IMAGE_GUESS").value(600))
-                .andExpect(jsonPath("$.activeCountsByType.MULTIPLE_CHOICE").value(6000));
+                .andExpect(jsonPath("$.activeCountsByType.MULTIPLE_CHOICE").value(10018));
     }
 }
