@@ -44,9 +44,10 @@ public class FamilyAuthController {
     @GetMapping("/tables")
     public QuestionTableService.TableInfo tables(
             @RequestParam GameshowMode gameMode,
-            @RequestParam(defaultValue = "ALL") String topic
+            @RequestParam(defaultValue = "ALL") String topic,
+            @RequestParam(defaultValue = "QUICK") com.quizgame.entity.FamilyRoom.Variant variant
     ) {
-        return questionTableService.getTableInfo(gameMode, topic);
+        return questionTableService.getTableInfo(gameMode, topic, variant);
     }
 
     @GetMapping("/history")

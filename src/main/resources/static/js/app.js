@@ -480,7 +480,7 @@
     $("roomVariantLabel").textContent = room.variant === "CLASSIC" ? "Bản chuẩn TV" : "Bản nhanh";
     $("roomTopicLabel").textContent = topicLabel(room.topicFilter);
     if ($("roomTableLabel")) {
-      $("roomTableLabel").textContent = `Bàn ${room.tableNumber || 1} (10 câu)`;
+      $("roomTableLabel").textContent = `Bàn ${room.tableNumber || 1}`;
     }
     $("playerCount").textContent = room.players.length;
 
@@ -498,7 +498,7 @@
     $("variantSelect").value = room.variant;
     $("roomTopicSelect").value = room.topicFilter;
     if (isHost && room.status === "LOBBY") {
-      loadRoomTables(room.gameMode, room.topicFilter, room.tableNumber || 1);
+      loadRoomTables(room.gameMode, room.topicFilter, room.variant, room.tableNumber || 1);
     }
 
     const list = $("playerList");
@@ -534,23 +534,27 @@
     }
   }
 
-  async function loadRoomTables(gameMode, topic, selectedTable) {
+  async function loadRoomTables(gameMode, topic, variant, selectedTable) {
     const sel = $("roomTableSelect");
     const meta = $("roomTableMeta");
+    const label = $("roomTableLabel");
     if (!sel) return;
     try {
-      const info = await api(`/api/family/tables?gameMode=${encodeURIComponent(gameMode)}&topic=${encodeURIComponent(topic || "ALL")}`);
+      const info = await api(`/api/family/tables?gameMode=${encodeURIComponent(gameMode)}&topic=${encodeURIComponent(topic || "ALL")}&variant=${encodeURIComponent(variant || "QUICK")}`);
       sel.innerHTML = "";
       const maxRender = Math.min(info.totalTables, 100);
       for (let t = 1; t <= maxRender; t++) {
         const opt = document.createElement("option");
         opt.value = String(t);
-        opt.textContent = `Bàn ${t} (10 câu)`;
+        opt.textContent = `Bàn ${t} (${info.tableSize} ${info.unitLabel})`;
         if (t === Number(selectedTable)) opt.selected = true;
         sel.appendChild(opt);
       }
+      if (label) {
+        label.textContent = `Bàn ${selectedTable || 1} (${info.tableSize} ${info.unitLabel})`;
+      }
       if (meta) {
-        meta.textContent = `Chủ đề này có ${info.totalQuestions} câu (${info.totalTables} bàn không trùng nhau).`;
+        meta.textContent = `Chủ đề này có ${info.totalQuestions} ${info.unitLabel} — chia thành ${info.totalTables} bàn không trùng nhau.`;
       }
     } catch (_) {}
   }

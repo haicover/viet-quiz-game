@@ -1,5 +1,6 @@
 package com.quizgame.service;
 
+import com.quizgame.entity.FamilyRoom;
 import com.quizgame.entity.GameshowMode;
 import com.quizgame.entity.Question;
 import com.quizgame.entity.QuestionType;
@@ -12,15 +13,17 @@ import java.util.List;
 
 /**
  * Deterministically partitions each (QuestionType, TopicCode) bank into
- * strictly disjoint 10-question tables ("Bàn 1", "Bàn 2", "Bàn 3", ...).
+ * strictly disjoint tables ("Bàn 1", "Bàn 2", ...) whose size follows
+ * EACH gameshow's authentic rules and selected variant (QUICK / CLASSIC).
  *
- * Analogy: Topic = Casino (Sòng bạc), Table = Bàn 1, Bàn 2, ...
- * Questions in Bàn 1 NEVER appear in Bàn 2, eliminating duplicate questions across tables.
+ * - Ai là triệu phú: QUICK = 10 câu | CLASSIC = 15 câu (chuẩn VTV3)
+ * - Nhanh như chớp:  QUICK = 20 câu | CLASSIC = 30 câu (đủ chạy 2 phút liên tục)
+ * - Nhìn hình bắt chữ: QUICK = 8 hình | CLASSIC = 12 hình
+ * - Vua Tiếng Việt:  4 vòng riêng (QUICK = 5 câu V1 | CLASSIC = 8 câu V1)
+ * - Chiếc nón kỳ diệu: QUICK = 3 ô chữ | CLASSIC = 5 ô chữ
  */
 @Service
 public class QuestionTableService {
-
-    public static final int TABLE_SIZE = 10;
 
     private final QuestionRepository questionRepository;
 
@@ -30,38 +33,55 @@ public class QuestionTableService {
 
     public record TableInfo(
             String gameMode,
+            String variant,
             String topicFilter,
             int tableSize,
+            String unitLabel,
             int totalQuestions,
             int totalTables
     ) {
     }
 
     /**
-     * Returns metadata about how many disjoint 10-question tables exist for a game + topic.
+     * Returns the authentic question/puzzle count per table for the given game & variant.
      */
+    public int tableSizeFor(GameshowMode mode, FamilyRoom.Variant variant) {
+        boolean classic = variant == FamilyRoom.Variant.CLASSIC;
+        return switch (mode) {
+            case MILLIONAIRE -> classic ? 15 : 10;
+            case NHANH_NHU_CHOP -> classic ? 30 : 20;
+            case IMAGE_GUESS -> classic ? 12 : 8;
+            case VUA_TIENG_VIET -> classic ? 8 : 5;
+            case CHIEC_NON_KY_DIEU -> classic ? 5 : 3;
+        };
+    }
+
+    public String unitLabelFor(GameshowMode mode) {
+        return switch (mode) {
+            case IMAGE_GUESS -> "hình";
+            case CHIEC_NON_KY_DIEU -> "ô chữ";
+            case VUA_TIENG_VIET -> "câu/vòng 1";
+            default -> "câu";
+        };
+    }
+
     @Transactional(readOnly = true)
-    public TableInfo getTableInfo(GameshowMode mode, String topicFilter) {
+    public TableInfo getTableInfo(GameshowMode mode, String topicFilter, FamilyRoom.Variant variant) {
+        FamilyRoom.Variant effectiveVariant = variant == null ? FamilyRoom.Variant.QUICK : variant;
+        int size = tableSizeFor(mode, effectiveVariant);
         QuestionType type = primaryTypeFor(mode);
         List<Question> pool = loadSortedPool(type, topicFilter);
         int total = pool.size();
-        int totalTables = total == 0 ? 1 : (int) Math.ceil((double) total / TABLE_SIZE);
+        int totalTables = total == 0 ? 1 : (int) Math.ceil((double) total / size);
         return new TableInfo(
                 mode.name(),
+                effectiveVariant.name(),
                 normalizeTopic(topicFilter),
-                TABLE_SIZE,
+                size,
+                unitLabelFor(mode),
                 total,
                 totalTables
         );
-    }
-
-    /**
-     * Returns the exact disjoint 10-question slice for the requested 1-based tableNumber.
-     * Guarantees zero overlap between Bàn 1, Bàn 2, Bàn 3, ... within the same (type, topic).
-     */
-    @Transactional(readOnly = true)
-    public List<Question> getTableQuestions(QuestionType type, String topicFilter, int tableNumber) {
-        return getTableQuestions(type, topicFilter, tableNumber, TABLE_SIZE);
     }
 
     @Transactional(readOnly = true)
@@ -72,7 +92,6 @@ public class QuestionTableService {
         }
         int safeSize = Math.max(1, size);
         int totalTables = Math.max(1, (int) Math.ceil((double) pool.size() / safeSize));
-        // Clamp out-of-range tableNumber safely into valid range [1..totalTables]
         int effectiveTable = Math.max(1, Math.min(tableNumber, totalTables));
         int fromIdx = (effectiveTable - 1) * safeSize;
         int toIdx = Math.min(fromIdx + safeSize, pool.size());
@@ -85,7 +104,6 @@ public class QuestionTableService {
             return questionRepository.findByTypeAndActiveTrueOrderByCodeAsc(type);
         }
         List<Question> filtered = questionRepository.findByTypeAndTopicCodeAndActiveTrueOrderByCodeAsc(type, topic);
-        // Only fall back to full pool when a specific topic literally has zero questions of that type
         if (filtered.isEmpty()) {
             return questionRepository.findByTypeAndActiveTrueOrderByCodeAsc(type);
         }

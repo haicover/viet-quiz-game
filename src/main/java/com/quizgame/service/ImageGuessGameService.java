@@ -91,7 +91,7 @@ public class ImageGuessGameService {
             playerRepository.save(p);
         }
 
-        int total = QuestionTableService.TABLE_SIZE;
+        int total = questionTableService.tableSizeFor(GameshowMode.IMAGE_GUESS, room.getVariant());
         StoredState state = new StoredState();
         state.phase = "PLAYING";
         state.currentIndex = 0;

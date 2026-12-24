@@ -90,7 +90,8 @@ public class NhanhNhuChopGameService {
         state.bestStreak = 0;
         state.turnPlayerIdx = 0;
         state.deadlineAt = now.plusSeconds(DURATION_SECONDS);
-        state.deck = buildDeck(QuestionTableService.TABLE_SIZE, room.getTopicFilter(), room.getTableNumber());
+        int size = questionTableService.tableSizeFor(GameshowMode.NHANH_NHU_CHOP, room.getVariant());
+        state.deck = buildDeck(size, room.getTopicFilter(), room.getTableNumber());
 
         room.setStatus(FamilyRoom.Status.IN_PROGRESS);
         saveState(room, state);
