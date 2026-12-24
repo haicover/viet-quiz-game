@@ -16,6 +16,7 @@ import com.quizgame.repository.FamilyRoomRepository;
 import com.quizgame.repository.QuestionChoiceRepository;
 import com.quizgame.repository.QuestionRepository;
 import com.quizgame.repository.RoomPlayerRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,10 +40,11 @@ import java.util.UUID;
 @Service
 public class MillionaireGameService {
 
+    // Official VTV3 prize ladder (effective 31/03/2026)
     private static final long[] LADDER_CLASSIC = {
             1_000_000, 2_000_000, 3_000_000, 4_000_000, 5_000_000,
-            10_000_000, 14_000_000, 22_000_000, 30_000_000, 40_000_000,
-            60_000_000, 80_000_000, 120_000_000, 150_000_000, 500_000_000
+            6_000_000, 8_000_000, 10_000_000, 14_000_000, 22_000_000,
+            30_000_000, 60_000_000, 120_000_000, 250_000_000, 500_000_000
     };
 
     private static final long[] LADDER_QUICK = {
@@ -61,7 +63,7 @@ public class MillionaireGameService {
     private final ObjectMapper objectMapper;
     private final SimpMessagingTemplate messagingTemplate;
     private final FamilyHistoryService historyService;
-    private final QuestionTableService questionTableService;
+    private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
 
     public MillionaireGameService(
@@ -72,7 +74,7 @@ public class MillionaireGameService {
             ObjectMapper objectMapper,
             SimpMessagingTemplate messagingTemplate,
             FamilyHistoryService historyService,
-            QuestionTableService questionTableService,
+            JdbcTemplate jdbcTemplate,
             Clock clock
     ) {
         this.roomRepository = roomRepository;
@@ -82,7 +84,7 @@ public class MillionaireGameService {
         this.objectMapper = objectMapper;
         this.messagingTemplate = messagingTemplate;
         this.historyService = historyService;
-        this.questionTableService = questionTableService;
+        this.jdbcTemplate = jdbcTemplate;
         this.clock = clock;
     }
 
@@ -98,7 +100,7 @@ public class MillionaireGameService {
         }
 
         int total = room.getVariant() == FamilyRoom.Variant.CLASSIC ? 15 : 10;
-        List<StoredQuestion> deck = buildDeck(total, room.getTopicFilter(), room.getTableNumber());
+        List<StoredQuestion> deck = buildDeck(total, room.getTopicFilter(), sessionKey);
 
         StoredState state = new StoredState();
         state.phase = "QUESTION";
@@ -225,17 +227,19 @@ public class MillionaireGameService {
             case "FIFTY_FIFTY" -> {
                 if (state.fiftyFiftyUsed) throw new GameRuleException("Bạn đã dùng quyền 50:50 rồi");
                 state.fiftyFiftyUsed = true;
+                state.companionActive = false; // VTV3 rule: companion returns to seat if another lifeline is used
                 List<String> wrong = new ArrayList<>();
                 for (StoredChoice c : current.choices) {
                     if (!c.label.equals(current.correctLabel)) wrong.add(c.label);
                 }
                 Collections.shuffle(wrong, RANDOM);
-                state.eliminated = wrong.subList(0, Math.min(2, wrong.size()));
+                state.eliminated = new ArrayList<>(wrong.subList(0, Math.min(2, wrong.size())));
                 state.hintBanner = "⚡ Máy tính đã loại bỏ 2 phương án sai!";
             }
             case "PHONE_FRIEND" -> {
                 if (state.phoneFriendUsed) throw new GameRuleException("Bạn đã dùng quyền Gọi điện thoại rồi");
                 state.phoneFriendUsed = true;
+                state.companionActive = false; // VTV3 rule: companion returns to seat if another lifeline is used
                 String suggested = pickSuggestedLabel(current.correctLabel, state.eliminated, 0.78);
                 state.hintBanner = "📞 Người thân gợi ý (30s): \"Mình khá chắc đáp án là " + suggested + "!\"";
             }
@@ -263,6 +267,7 @@ public class MillionaireGameService {
                 }
                 if (state.wisePanelUsed) throw new GameRuleException("Bạn đã dùng quyền Hỏi Nhà thông thái rồi");
                 state.wisePanelUsed = true;
+                state.companionActive = false; // VTV3 rule: companion returns to seat if another lifeline is used
                 String tip = (current.hintText != null && !current.hintText.isBlank())
                         ? current.hintText
                         : "Hãy chú ý dữ kiện cốt lõi của câu hỏi — đáp án nghiêng về "
@@ -297,69 +302,74 @@ public class MillionaireGameService {
         return toView(room, state, sessionKey, isHost);
     }
 
-    private List<StoredQuestion> buildDeck(int total, String topicFilter, int tableNumber) {
-        // Strict disjoint slice for this (topic, table): Bàn 1 NEVER shares questions with Bàn 2!
-        List<Question> activeMc = new ArrayList<>(questionTableService.getTableQuestions(
-                QuestionType.MULTIPLE_CHOICE, topicFilter, tableNumber, total
-        ));
-
-        List<StoredQuestion> easy = new ArrayList<>();
-        List<StoredQuestion> medium = new ArrayList<>();
-        List<StoredQuestion> hard = new ArrayList<>();
-
-        for (Question q : activeMc) {
-            List<QuestionChoice> qChoices = choiceRepository.findByQuestionIdOrderByChoiceLabelAsc(q.getId());
-            if (qChoices.size() < 4) continue;
-            String origCorrect = q.getPrimaryAnswer().trim().toUpperCase(Locale.ROOT);
-            String correctText = qChoices.stream()
-                    .filter(c -> c.getChoiceLabel().equalsIgnoreCase(origCorrect))
-                    .map(QuestionChoice::getChoiceText)
-                    .findFirst()
-                    .orElse(qChoices.get(0).getChoiceText());
-            List<String> shuffledTexts = new ArrayList<>(qChoices.stream().map(QuestionChoice::getChoiceText).toList());
-            Collections.shuffle(shuffledTexts, RANDOM);
-            List<String> labels = List.of("A", "B", "C", "D");
-            List<StoredChoice> choices = new ArrayList<>();
-            String newCorrect = "A";
-            for (int i = 0; i < 4; i++) {
-                choices.add(new StoredChoice(labels.get(i), shuffledTexts.get(i)));
-                if (shuffledTexts.get(i).equals(correctText)) {
-                    newCorrect = labels.get(i);
-                }
-            }
-            StoredQuestion sq = new StoredQuestion(
-                    q.getContent(),
-                    choices,
-                    newCorrect,
-                    q.getHintText(),
-                    q.getExplanation()
-            );
-            switch (q.getDifficulty()) {
-                case EASY -> easy.add(sq);
-                case MEDIUM -> medium.add(sq);
-                case HARD -> hard.add(sq);
+    private List<StoredQuestion> buildDeck(int total, String topicFilter, String sessionKey) {
+        // Pure anti-repeat random selection (NO table slicing!):
+        //   CLASSIC (15): 5 EASY (Q1-5) + 5 MEDIUM (Q6-10) + 5 HARD (Q11-15)
+        //   QUICK   (10): 5 EASY (Q1-5) + 3 MEDIUM (Q6-8)  + 2 HARD (Q9-10)
+        // Always prefers questions this player (sessionKey) has NEVER seen;
+        // once a tier is exhausted after hundreds of games, picks least-recently-seen first!
+        String topic = (topicFilter == null || topicFilter.isBlank())
+                ? "ALL"
+                : topicFilter.trim().toUpperCase(Locale.ROOT);
+        List<Question> pool;
+        if ("ALL".equals(topic)) {
+            pool = questionRepository.findByTypeAndActiveTrueOrderByCodeAsc(QuestionType.MULTIPLE_CHOICE);
+        } else {
+            pool = questionRepository.findByTypeAndTopicCodeAndActiveTrueOrderByCodeAsc(QuestionType.MULTIPLE_CHOICE, topic);
+            if (pool.isEmpty()) {
+                pool = questionRepository.findByTypeAndActiveTrueOrderByCodeAsc(QuestionType.MULTIPLE_CHOICE);
             }
         }
 
-        List<StoredQuestion> deck = new ArrayList<>();
+        // Map questionId -> seen_at timestamp for this player (oldest first)
+        String safeSession = (sessionKey == null || sessionKey.isBlank()) ? "anon" : sessionKey;
+        Map<Long, Instant> seenAtMap = loadSeenHistory(safeSession);
+
+        List<Question> easyPool = new ArrayList<>();
+        List<Question> medPool = new ArrayList<>();
+        List<Question> hardPool = new ArrayList<>();
+
+        for (Question q : pool) {
+            switch (q.getDifficulty()) {
+                case EASY -> easyPool.add(q);
+                case MEDIUM -> medPool.add(q);
+                case HARD, SPECIAL -> hardPool.add(q);
+            }
+        }
+
         int easyNeed = 5;
         int medNeed = total == 15 ? 5 : 3;
         int hardNeed = total - easyNeed - medNeed;
 
-        takeUpTo(deck, easy, easyNeed);
-        takeUpTo(deck, medium, medNeed);
-        takeUpTo(deck, hard, hardNeed);
+        List<Question> picked = new ArrayList<>();
+        picked.addAll(pickAntiRepeatRandom(easyPool, seenAtMap, easyNeed));
+        picked.addAll(pickAntiRepeatRandom(medPool, seenAtMap, medNeed));
+        picked.addAll(pickAntiRepeatRandom(hardPool, seenAtMap, hardNeed));
 
-        // Fill remaining from leftover DB questions
-        List<StoredQuestion> leftover = new ArrayList<>();
-        leftover.addAll(easy);
-        leftover.addAll(medium);
-        leftover.addAll(hard);
-        Collections.shuffle(leftover, RANDOM);
-        for (StoredQuestion sq : leftover) {
-            if (deck.size() >= total) break;
-            if (!deck.contains(sq)) deck.add(sq);
+        List<StoredQuestion> deck = new ArrayList<>();
+        List<Long> pickedIds = new ArrayList<>();
+        for (Question q : picked) {
+            StoredQuestion sq = toStoredQuestion(q);
+            if (sq != null) {
+                deck.add(sq);
+                pickedIds.add(q.getId());
+            }
         }
+
+        // Fill any shortage from remaining pool questions (also avoiding seen questions first)
+        if (deck.size() < total) {
+            List<Question> leftover = new ArrayList<>(pool);
+            leftover.removeAll(picked);
+            for (Question q : pickAntiRepeatRandom(leftover, seenAtMap, total - deck.size())) {
+                StoredQuestion sq = toStoredQuestion(q);
+                if (sq != null) {
+                    deck.add(sq);
+                    pickedIds.add(q.getId());
+                }
+            }
+        }
+
+        recordSeenQuestions(safeSession, pickedIds);
 
         // Fallback built-in Vietnamese bank so game never breaks on empty DB
         if (deck.size() < total) {
@@ -369,6 +379,91 @@ public class MillionaireGameService {
             }
         }
         return deck.subList(0, Math.min(total, deck.size()));
+    }
+
+    /**
+     * Picks `need` questions prioritizing UNSEEN questions (shuffled uniformly with SecureRandom).
+     * If fewer than `need` unseen questions remain, fills the gap using the LEAST-RECENTLY-SEEN
+     * questions so consecutive games go as long as possible without repeating.
+     */
+    private List<Question> pickAntiRepeatRandom(List<Question> tierPool, Map<Long, Instant> seenAtMap, int need) {
+        if (tierPool.isEmpty() || need <= 0) return List.of();
+        List<Question> unseen = new ArrayList<>();
+        List<Question> seen = new ArrayList<>();
+        for (Question q : tierPool) {
+            if (seenAtMap.containsKey(q.getId())) {
+                seen.add(q);
+            } else {
+                unseen.add(q);
+            }
+        }
+        Collections.shuffle(unseen, RANDOM);
+        List<Question> result = new ArrayList<>(Math.min(need, tierPool.size()));
+        int takeUnseen = Math.min(need, unseen.size());
+        result.addAll(unseen.subList(0, takeUnseen));
+
+        if (result.size() < need && !seen.isEmpty()) {
+            // Sort seen oldest-first so repeated questions maximize cooldown distance
+            seen.sort((a, b) -> seenAtMap.get(a.getId()).compareTo(seenAtMap.get(b.getId())));
+            int stillNeed = need - result.size();
+            // Lightly shuffle within the oldest window (2x stillNeed) so order isn't predictable
+            int window = Math.min(seen.size(), Math.max(stillNeed * 2, 10));
+            List<Question> oldest = new ArrayList<>(seen.subList(0, window));
+            Collections.shuffle(oldest, RANDOM);
+            result.addAll(oldest.subList(0, Math.min(stillNeed, oldest.size())));
+        }
+        return result;
+    }
+
+    private Map<Long, Instant> loadSeenHistory(String sessionKey) {
+        Map<Long, Instant> map = new HashMap<>();
+        jdbcTemplate.query(
+                "SELECT question_id, seen_at FROM millionaire_seen_questions WHERE session_key = ?",
+                rs -> {
+                    map.put(rs.getLong("question_id"), rs.getTimestamp("seen_at").toInstant());
+                },
+                sessionKey
+        );
+        return map;
+    }
+
+    private void recordSeenQuestions(String sessionKey, List<Long> questionIds) {
+        if (questionIds.isEmpty()) return;
+        Instant now = Instant.now(clock);
+        jdbcTemplate.batchUpdate(
+                "INSERT INTO millionaire_seen_questions (session_key, question_id, seen_at) VALUES (?, ?, ?) " +
+                        "ON CONFLICT (session_key, question_id) DO UPDATE SET seen_at = EXCLUDED.seen_at",
+                questionIds,
+                questionIds.size(),
+                (ps, qid) -> {
+                    ps.setString(1, sessionKey);
+                    ps.setLong(2, qid);
+                    ps.setTimestamp(3, java.sql.Timestamp.from(now));
+                }
+        );
+    }
+
+    private StoredQuestion toStoredQuestion(Question q) {
+        List<QuestionChoice> qChoices = choiceRepository.findByQuestionIdOrderByChoiceLabelAsc(q.getId());
+        if (qChoices.size() < 4) return null;
+        String origCorrect = q.getPrimaryAnswer().trim().toUpperCase(Locale.ROOT);
+        String correctText = qChoices.stream()
+                .filter(c -> c.getChoiceLabel().equalsIgnoreCase(origCorrect))
+                .map(QuestionChoice::getChoiceText)
+                .findFirst()
+                .orElse(qChoices.get(0).getChoiceText());
+        List<String> shuffledTexts = new ArrayList<>(qChoices.stream().map(QuestionChoice::getChoiceText).toList());
+        Collections.shuffle(shuffledTexts, RANDOM);
+        List<String> labels = List.of("A", "B", "C", "D");
+        List<StoredChoice> choices = new ArrayList<>();
+        String newCorrect = "A";
+        for (int i = 0; i < 4; i++) {
+            choices.add(new StoredChoice(labels.get(i), shuffledTexts.get(i)));
+            if (shuffledTexts.get(i).equals(correctText)) {
+                newCorrect = labels.get(i);
+            }
+        }
+        return new StoredQuestion(q.getContent(), choices, newCorrect, q.getHintText(), q.getExplanation());
     }
 
     private void takeUpTo(List<StoredQuestion> target, List<StoredQuestion> source, int count) {

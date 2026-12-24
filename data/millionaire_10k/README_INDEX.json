@@ -1,0 +1,71 @@
+{
+  "distributionRule": "PYRAMID: EASY > MEDIUM > HARD (strictly verified, zero hard questions moved to EASY)",
+  "movedNicheOutOfEasyToMedium": 412,
+  "totalActivePyramidQuestions": 4018,
+  "totalReserveMediumHardQuestions": 6855,
+  "totalUniqueWorldQuestionsTranslated": 10873,
+  "milestones": {
+    "milestone_1_easy_q1_5.json": {
+      "label": "Chặng 1 (Câu 1–5): Dễ (nhiều nhất)",
+      "count": 1852,
+      "percent": 46.1,
+      "levels": "1-5"
+    },
+    "milestone_2_medium_q6_10.json": {
+      "label": "Chặng 2 (Câu 6–10): Trung bình – Khá khó",
+      "count": 1333,
+      "percent": 33.2,
+      "levels": "6-10"
+    },
+    "milestone_3_hard_q11_15.json": {
+      "label": "Chặng 3 (Câu 11–15): Khó – Rất khó (ít nhất)",
+      "count": 833,
+      "percent": 20.7,
+      "levels": "11-15"
+    }
+  },
+  "byTopicCode": {
+    "GIAI_TRI_PHIM_NHAC": 1349,
+    "KHOA_HOC_CONG_NGHE": 793,
+    "TIENG_VIET_VAN_HOC": 341,
+    "DO_MEO_DAN_GIAN": 319,
+    "DIA_LY_3_MIEN": 280,
+    "LE_TET_PHONG_TUC": 261,
+    "LICH_SU_VN": 260,
+    "THE_THAO_VN": 255,
+    "AM_THUC_DOI_SONG": 160
+  },
+  "byCategoryVn": {
+    "Kiến thức tổng hợp": 319,
+    "Địa lý thế giới": 280,
+    "Khoa học": 279,
+    "Lịch sử thế giới": 207,
+    "Entertainment: Music": 207,
+    "Xã hội & Văn hóa": 203,
+    "Âm nhạc": 188,
+    "Entertainment: Film": 179,
+    "Phim ảnh & Truyền hình": 164,
+    "Nghệ thuật & Văn học": 163,
+    "Ẩm thực thế giới": 160,
+    "Science & Nature": 153,
+    "Entertainment: Television": 148,
+    "Science: Computers": 135,
+    "Sports": 134,
+    "Thể thao & Giải trí": 121,
+    "Entertainment: Books": 108,
+    "Entertainment: Cartoon & Animations": 96,
+    "Entertainment: Video Games": 88,
+    "Entertainment: Japanese Anime & Manga": 87,
+    "Entertainment: Comics": 70,
+    "Vehicles": 68,
+    "Animals": 67,
+    "Entertainment: Board Games": 65,
+    "Mythology": 58,
+    "Science: Mathematics": 57,
+    "Politics": 53,
+    "Celebrities": 48,
+    "Art": 47,
+    "Science: Gadgets": 34,
+    "Entertainment: Musicals & Theatres": 32
+  }
+}

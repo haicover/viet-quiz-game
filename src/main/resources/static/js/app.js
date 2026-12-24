@@ -479,6 +479,16 @@
     $("roomCodeDisplay").textContent = room.roomCode;
     $("roomVariantLabel").textContent = room.variant === "CLASSIC" ? "Bản chuẩn TV" : "Bản nhanh";
     $("roomTopicLabel").textContent = topicLabel(room.topicFilter);
+    const isMillionaire = room.gameMode === "MILLIONAIRE";
+    if ($("roomTableSettingRow")) {
+      $("roomTableSettingRow").classList.toggle("hidden", isMillionaire);
+    }
+    if ($("roomTableControls")) {
+      $("roomTableControls").classList.toggle("hidden", isMillionaire);
+    }
+    if ($("roomRandomNote")) {
+      $("roomRandomNote").classList.toggle("hidden", !isMillionaire);
+    }
     if ($("roomTableLabel")) {
       $("roomTableLabel").textContent = `Bàn ${room.tableNumber || 1}`;
     }
@@ -497,7 +507,7 @@
     if ($("roomGameSelect")) $("roomGameSelect").value = room.gameMode;
     $("variantSelect").value = room.variant;
     $("roomTopicSelect").value = room.topicFilter;
-    if (isHost && room.status === "LOBBY") {
+    if (isHost && room.status === "LOBBY" && !isMillionaire) {
       loadRoomTables(room.gameMode, room.topicFilter, room.variant, room.tableNumber || 1);
     }
 
@@ -771,6 +781,155 @@
     }
   });
 
+  // ---- Millionaire Broadcast Studio Engine (Web Audio SFX + Vietnamese MC Voice + 30s Timer) ----
+  const milStudio = {
+    voiceOn: true,
+    audioOn: true,
+    pendingChoice: null,
+    lastSpokenKey: "",
+    timerId: null,
+    timerSec: 0,
+    audioCtx: null,
+    droneGain: null,
+    ensureCtx() {
+      if (!this.audioOn) return null;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!this.audioCtx) this.audioCtx = new AC();
+      if (this.audioCtx.state === "suspended") this.audioCtx.resume().catch(() => {});
+      return this.audioCtx;
+    },
+    tone(freq, startOffset, dur, type = "triangle", gainVal = 0.09, endFreq = null) {
+      const ctx = this.ensureCtx();
+      if (!ctx) return;
+      const t = ctx.currentTime + startOffset;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(gainVal, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.04);
+    },
+    playLockIn() {
+      this.tone(196, 0, 0.35, "sawtooth", 0.05);
+      this.tone(293.66, 0.04, 0.45, "triangle", 0.08);
+      this.tone(440, 0.08, 0.5, "sine", 0.06);
+    },
+    playCorrect(isMilestone) {
+      if (isMilestone) {
+        [392, 493.88, 587.33, 783.99, 987.77].forEach((f, i) => this.tone(f, i * 0.09, 0.65, "triangle", 0.09));
+      } else {
+        [392, 523.25, 659.25].forEach((f, i) => this.tone(f, i * 0.07, 0.45, "triangle", 0.08));
+      }
+    },
+    playWrong() {
+      this.tone(220, 0, 0.5, "sawtooth", 0.07, 130.81);
+      this.tone(155.56, 0.12, 0.65, "sawtooth", 0.06, 98);
+    },
+    playFiftyFifty() {
+      this.tone(900, 0, 0.18, "sawtooth", 0.06, 180);
+      this.tone(600, 0.1, 0.22, "triangle", 0.06, 120);
+    },
+    playTick(urgent) {
+      this.tone(urgent ? 1046.5 : 784, 0, 0.06, "square", urgent ? 0.05 : 0.03);
+    },
+    speak(text, interrupt = true) {
+      if (!this.voiceOn || !("speechSynthesis" in window) || !text) return;
+      try {
+        if (interrupt) window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "vi-VN";
+        u.rate = 0.98;
+        u.pitch = 1.0;
+        const voices = window.speechSynthesis.getVoices();
+        const vi = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("vi"));
+        if (vi) u.voice = vi;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    },
+    stopSpeech() {
+      if ("speechSynthesis" in window) {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      }
+    },
+    startTimer(seconds = 30) {
+      this.stopTimer();
+      this.timerSec = seconds;
+      const badge = $("milTimerBadge");
+      const secEl = $("milTimerSec");
+      if (!badge || !secEl) return;
+      badge.classList.remove("hidden", "urgent");
+      secEl.textContent = String(this.timerSec);
+      this.timerId = window.setInterval(() => {
+        this.timerSec -= 1;
+        if (this.timerSec <= 0) {
+          this.stopTimer();
+          this.speak("Đã hết 30 giây trợ giúp!");
+          return;
+        }
+        secEl.textContent = String(this.timerSec);
+        if (this.timerSec <= 10) badge.classList.add("urgent");
+        this.playTick(this.timerSec <= 10);
+      }, 1000);
+    },
+    stopTimer() {
+      if (this.timerId) {
+        clearInterval(this.timerId);
+        this.timerId = null;
+      }
+      const badge = $("milTimerBadge");
+      if (badge) badge.classList.add("hidden", "urgent");
+    },
+    resetAll() {
+      this.pendingChoice = null;
+      this.lastSpokenKey = "";
+      this.stopTimer();
+      this.stopSpeech();
+    }
+  };
+
+  if ($("milVoiceToggle")) {
+    $("milVoiceToggle").addEventListener("click", () => {
+      milStudio.voiceOn = !milStudio.voiceOn;
+      $("milVoiceToggle").classList.toggle("active", milStudio.voiceOn);
+      $("milVoiceToggle").textContent = milStudio.voiceOn ? "🎙️ MC đọc: BẬT" : "🎙️ MC đọc: TẮT";
+      if (!milStudio.voiceOn) milStudio.stopSpeech();
+    });
+  }
+  if ($("milAudioToggle")) {
+    $("milAudioToggle").addEventListener("click", () => {
+      milStudio.audioOn = !milStudio.audioOn;
+      $("milAudioToggle").classList.toggle("active", milStudio.audioOn);
+      $("milAudioToggle").textContent = milStudio.audioOn ? "🎵 Âm thanh: BẬT" : "🎵 Âm thanh: TẮT";
+    });
+  }
+  if ($("milConfirmLockBtn")) {
+    $("milConfirmLockBtn").addEventListener("click", () => {
+      if (milStudio.pendingChoice) {
+        const chosen = milStudio.pendingChoice;
+        milStudio.pendingChoice = null;
+        if ($("milConfirmBar")) $("milConfirmBar").classList.add("hidden");
+        submitMillionaireAnswer(chosen);
+      }
+    });
+  }
+  if ($("milConfirmCancelBtn")) {
+    $("milConfirmCancelBtn").addEventListener("click", () => {
+      milStudio.pendingChoice = null;
+      if ($("milConfirmBar")) $("milConfirmBar").classList.add("hidden");
+      if (state.milState) renderMillionaire(state.milState);
+    });
+  }
+  if ($("milExitBtn")) {
+    $("milExitBtn").addEventListener("click", () => milStudio.resetAll());
+  }
+
   // ---- Millionaire Stage Logic ----
   async function loadMillionaireState(roomCode) {
     try {
@@ -833,23 +992,54 @@
       $("milAudienceButtons").classList.toggle("hidden", active || !m.audienceVote.active);
     }
 
-    // Choices
+    // Choices (2-step Final Answer lock-in on active player turn!)
     const choicesWrap = $("milChoices");
     choicesWrap.innerHTML = "";
+    if (!isQuestion || !active) {
+      milStudio.pendingChoice = null;
+      if ($("milConfirmBar")) $("milConfirmBar").classList.add("hidden");
+    }
     m.choices.forEach((c) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "mil-choice-btn";
       if (c.eliminated) btn.classList.add("eliminated");
+      if (isQuestion && milStudio.pendingChoice === c.label && !c.eliminated) {
+        btn.classList.add("locked");
+      }
       if (m.correctChoice && c.label === m.correctChoice) btn.classList.add("correct");
       else if (m.correctChoice && c.label === m.selectedChoice && m.selectedChoice !== m.correctChoice) {
         btn.classList.add("wrong");
       }
       btn.disabled = !active || !isQuestion || c.eliminated;
       btn.innerHTML = `<span class="mil-choice-label">${esc(c.label)}:</span><span>${esc(c.text)}</span>`;
-      btn.onclick = () => submitMillionaireAnswer(c.label);
+      btn.onclick = () => {
+        if (milStudio.pendingChoice === c.label) {
+          milStudio.pendingChoice = null;
+          if ($("milConfirmBar")) $("milConfirmBar").classList.add("hidden");
+          submitMillionaireAnswer(c.label);
+        } else {
+          milStudio.pendingChoice = c.label;
+          milStudio.playLockIn();
+          if ($("milConfirmText")) {
+            $("milConfirmText").innerHTML = `Phương án <strong>${esc(c.label)}</strong> — đây là câu trả lời cuối cùng của bạn chứ?`;
+          }
+          if ($("milConfirmBar")) $("milConfirmBar").classList.remove("hidden");
+          milStudio.speak(`Phương án ${c.label}. Đây là câu trả lời cuối cùng của bạn chưa?`);
+          renderMillionaire(m);
+        }
+      };
       choicesWrap.appendChild(btn);
     });
+
+    // Auto-read each new question once via Vietnamese MC voice
+    const qKey = `${m.roomCode}-${m.currentIndex}-${m.phase}`;
+    if (isQuestion && milStudio.lastSpokenKey !== qKey) {
+      milStudio.lastSpokenKey = qKey;
+      milStudio.stopTimer();
+      const readChoices = m.choices.map((c) => `${c.label}: ${c.text}`).join(". ");
+      milStudio.speak(`Câu hỏi số ${m.currentIndex + 1}, trị giá ${formatVnd(m.prizeLadder[m.currentIndex])}. ${m.questionText}. ${readChoices}`);
+    }
 
     // Feedback & End State
     const fb = $("milFeedback");
@@ -894,8 +1084,23 @@
         method: "POST",
         body: JSON.stringify({ choice })
       });
-      if (updated.phase === "LOST") sfxWrong();
-      else sfxCorrect();
+      milStudio.stopTimer();
+      if (updated.phase === "LOST") {
+        milStudio.playWrong();
+        sfxWrong();
+        milStudio.speak(`Rất tiếc! Đáp án chính xác là ${updated.correctChoice}. Bạn ra về với ${formatVnd(updated.finalPrize)}.`);
+      } else {
+        const isSafe = updated.safeMilestones.includes(updated.currentIndex + 1) || updated.phase === "WON";
+        milStudio.playCorrect(isSafe);
+        sfxCorrect();
+        if (updated.phase === "WON") {
+          milStudio.speak(`Chúc mừng! Bạn đã trở thành triệu phú với giải thưởng ${formatVnd(updated.finalPrize)}!`);
+        } else if (isSafe) {
+          milStudio.speak(`Chính xác! Chúc mừng bạn đã vượt qua mốc an toàn với ${formatVnd(updated.guaranteedPrize)}!`);
+        } else {
+          milStudio.speak("Chính xác! Xin chúc mừng!");
+        }
+      }
       state.milState = updated;
       renderMillionaire(updated);
     } catch (err) {
@@ -911,6 +1116,26 @@
         method: "POST",
         body: body ? JSON.stringify(body) : undefined
       });
+      if (path === "lifeline" && body) {
+        if (body.type === "FIFTY_FIFTY") {
+          milStudio.playFiftyFifty();
+          milStudio.speak("Máy tính đã loại bỏ hai phương án sai!");
+        } else if (body.type === "PHONE_FRIEND") {
+          milStudio.playLockIn();
+          milStudio.startTimer(30);
+          milStudio.speak("Bạn có 30 giây gọi điện thoại cho người thân!");
+        } else if (body.type === "WISE_PANEL") {
+          milStudio.playLockIn();
+          milStudio.startTimer(30);
+          milStudio.speak("Xin mời hai nhà thông thái tư vấn trong 30 giây!");
+        } else if (body.type === "COMPANION") {
+          milStudio.playLockIn();
+          milStudio.speak("Mời người đồng hành và cả nhà cùng bình chọn trợ giúp!");
+        }
+      } else if (path === "walk-away") {
+        milStudio.stopTimer();
+        milStudio.speak(`Bạn đã chọn dừng cuộc chơi và giữ vững ${formatVnd(updated.finalPrize)}!`);
+      }
       state.milState = updated;
       renderMillionaire(updated);
     } catch (err) {

@@ -167,7 +167,7 @@
               <span>Chủ đề:</span>
               <strong id="roomTopicLabel">Tất cả chủ đề VN</strong>
             </div>
-            <div class="setting-row">
+            <div id="roomTableSettingRow" class="setting-row">
               <span>Bàn chơi:</span>
               <strong id="roomTableLabel">Bàn 1</strong>
             </div>
@@ -188,11 +188,14 @@
             </select>
             <label for="roomTopicSelect">Chủ đề câu hỏi</label>
             <select id="roomTopicSelect"></select>
-            <label for="roomTableSelect">Chọn Bàn (bộ câu riêng theo luật từng game — không trùng nhau)</label>
-            <select id="roomTableSelect">
-              <option value="1">Bàn 1</option>
-            </select>
-            <span id="roomTableMeta" class="hint"></span>
+            <div id="roomTableControls">
+              <label for="roomTableSelect">Chọn Bàn (bộ câu riêng theo luật từng game — không trùng nhau)</label>
+              <select id="roomTableSelect">
+                <option value="1">Bàn 1</option>
+              </select>
+              <span id="roomTableMeta" class="hint"></span>
+            </div>
+            <p id="roomRandomNote" class="hint hidden" style="margin-top:8px;">🎲 Chế độ <strong>Ai là triệu phú</strong> tự động random câu hỏi theo 3 chặng (Dễ → Trung bình → Khó) và ghi nhớ lịch sử đã chơi để hạn chế tối đa trùng lặp!</p>
           </div>
           <p id="guestWaitNote" class="hint" style="margin-top:12px;">Chỉ chủ phòng (👑) mới thay đổi được cài đặt và bấm bắt đầu.</p>
         </section>
@@ -211,6 +214,8 @@
       <div class="room-toolbar">
         <button id="milExitBtn" class="btn btn-ghost" type="button">← Về sảnh</button>
         <div class="mil-top-stats">
+          <button id="milVoiceToggle" class="mil-pill mil-toggle active" type="button" title="Bật/Tắt giọng MC đọc câu hỏi">🎙️ MC đọc: BẬT</button>
+          <button id="milAudioToggle" class="mil-pill mil-toggle active" type="button" title="Bật/Tắt nhạc nền & hiệu ứng âm thanh">🎵 Âm thanh: BẬT</button>
           <span class="mil-pill">Phòng: <strong id="milRoomCode">------</strong></span>
           <span class="mil-pill">Đang giữ: <strong id="milSafePrize">0 đ</strong></span>
         </div>
@@ -218,7 +223,23 @@
 
       <div class="mil-layout">
         <!-- Main Stage -->
-        <section class="mil-stage panel">
+        <section class="mil-stage mil-studio-stage panel">
+          <div class="mil-spotlight-layer" aria-hidden="true"></div>
+          <div class="mil-studio-header">
+            <div class="mil-emblem" aria-hidden="true">
+              <span class="mil-emblem-ring"></span>
+              <span class="mil-emblem-text">TRIỆU<br>PHÚ</span>
+            </div>
+            <div class="mil-stage-caption">
+              <strong>GHẾ NÓNG TRUYỀN HÌNH</strong>
+              <span>Phiên bản gia đình trực tuyến</span>
+            </div>
+            <div id="milTimerBadge" class="mil-timer-badge hidden" role="timer" aria-live="polite">
+              <span id="milTimerSec">30</span>
+              <small>giây</small>
+            </div>
+          </div>
+
           <!-- Lifelines Bar -->
           <div class="lifelines-bar">
             <button id="ll5050" class="ll-btn" type="button" data-ll="FIFTY_FIFTY">50:50</button>
@@ -256,6 +277,15 @@
 
           <!-- 4 Choices -->
           <div id="milChoices" class="mil-choices"></div>
+
+          <!-- Final Answer Lock-In Confirmation Bar -->
+          <div id="milConfirmBar" class="mil-confirm-bar hidden">
+            <span id="milConfirmText">Phương án <strong>A</strong> — câu trả lời cuối cùng của bạn?</span>
+            <div class="mil-confirm-actions">
+              <button id="milConfirmLockBtn" class="btn btn-gold" type="button">Chốt phương án cuối cùng!</button>
+              <button id="milConfirmCancelBtn" class="btn btn-ghost" type="button">Đổi ý</button>
+            </div>
+          </div>
 
           <!-- Explanation & Next -->
           <div id="milFeedback" class="mil-feedback hidden">
