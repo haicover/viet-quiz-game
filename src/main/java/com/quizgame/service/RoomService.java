@@ -64,6 +64,7 @@ public class RoomService {
                 req.topicFilter(),
                 now
         );
+        room.setTableNumber(req.tableNumber() == null ? 1 : Math.max(1, req.tableNumber()));
         UUID hostId = UUID.randomUUID();
         room.setHostPlayerId(hostId);
         roomRepository.save(room);
@@ -155,6 +156,9 @@ public class RoomService {
         }
         if (req.topicFilter() != null && !req.topicFilter().isBlank()) {
             room.setTopicFilter(req.topicFilter().trim());
+        }
+        if (req.tableNumber() != null) {
+            room.setTableNumber(Math.max(1, req.tableNumber()));
         }
         room.setUpdatedAt(Instant.now(clock));
         roomRepository.save(room);
@@ -315,6 +319,7 @@ public class RoomService {
                 mode.getIcon(),
                 room.getVariant().name(),
                 room.getTopicFilter(),
+                room.getTableNumber(),
                 room.getStatus().name(),
                 room.getHostPlayerId(),
                 selfPlayerId,

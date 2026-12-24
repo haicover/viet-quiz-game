@@ -2,9 +2,11 @@ package com.quizgame.controller;
 
 import com.quizgame.dto.FamilyEnterRequest;
 import com.quizgame.dto.FamilyStatusResponse;
+import com.quizgame.entity.GameshowMode;
 import com.quizgame.entity.RoomMatchHistory;
 import com.quizgame.service.FamilyAccessService;
 import com.quizgame.service.FamilyHistoryService;
+import com.quizgame.service.QuestionTableService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -26,13 +29,24 @@ public class FamilyAuthController {
 
     private final FamilyAccessService familyAccessService;
     private final FamilyHistoryService familyHistoryService;
+    private final QuestionTableService questionTableService;
 
     public FamilyAuthController(
             FamilyAccessService familyAccessService,
-            FamilyHistoryService familyHistoryService
+            FamilyHistoryService familyHistoryService,
+            QuestionTableService questionTableService
     ) {
         this.familyAccessService = familyAccessService;
         this.familyHistoryService = familyHistoryService;
+        this.questionTableService = questionTableService;
+    }
+
+    @GetMapping("/tables")
+    public QuestionTableService.TableInfo tables(
+            @RequestParam GameshowMode gameMode,
+            @RequestParam(defaultValue = "ALL") String topic
+    ) {
+        return questionTableService.getTableInfo(gameMode, topic);
     }
 
     @GetMapping("/history")

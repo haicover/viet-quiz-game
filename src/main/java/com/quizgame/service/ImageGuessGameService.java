@@ -49,6 +49,7 @@ public class ImageGuessGameService {
     private final ObjectMapper objectMapper;
     private final SimpMessagingTemplate messagingTemplate;
     private final FamilyHistoryService historyService;
+    private final QuestionTableService questionTableService;
     private final Clock clock;
 
     public ImageGuessGameService(
@@ -60,6 +61,7 @@ public class ImageGuessGameService {
             ObjectMapper objectMapper,
             SimpMessagingTemplate messagingTemplate,
             FamilyHistoryService historyService,
+            QuestionTableService questionTableService,
             Clock clock
     ) {
         this.roomRepository = roomRepository;
@@ -70,6 +72,7 @@ public class ImageGuessGameService {
         this.objectMapper = objectMapper;
         this.messagingTemplate = messagingTemplate;
         this.historyService = historyService;
+        this.questionTableService = questionTableService;
         this.clock = clock;
     }
 
@@ -88,11 +91,11 @@ public class ImageGuessGameService {
             playerRepository.save(p);
         }
 
-        int total = room.getVariant() == FamilyRoom.Variant.CLASSIC ? 12 : 8;
+        int total = QuestionTableService.TABLE_SIZE;
         StoredState state = new StoredState();
         state.phase = "PLAYING";
         state.currentIndex = 0;
-        state.deck = buildDeck(total, room.getTopicFilter());
+        state.deck = buildDeck(total, room.getTopicFilter(), room.getTableNumber());
         state.hintShown = false;
         state.recentGuesses = new ArrayList<>();
 
@@ -288,17 +291,11 @@ public class ImageGuessGameService {
         return sb.toString().trim();
     }
 
-    private List<StoredQuestion> buildDeck(int total, String topicFilter) {
-        List<Question> preferred = new ArrayList<>();
-        List<Question> allActive = new ArrayList<>(questionRepository.findByTypeAndActiveTrueOrderByCodeAsc(QuestionType.IMAGE_GUESS));
-        if (topicFilter != null && !topicFilter.isBlank() && !"ALL".equalsIgnoreCase(topicFilter)) {
-            preferred.addAll(questionRepository.findByTypeAndTopicCodeAndActiveTrueOrderByCodeAsc(QuestionType.IMAGE_GUESS, topicFilter));
-            allActive.removeIf(q -> topicFilter.equalsIgnoreCase(q.getTopicCode()));
-        }
-        Collections.shuffle(preferred, RANDOM);
-        Collections.shuffle(allActive, RANDOM);
-        List<Question> active = new ArrayList<>(preferred);
-        active.addAll(allActive);
+    private List<StoredQuestion> buildDeck(int total, String topicFilter, int tableNumber) {
+        // Strict disjoint 10-question slice for this (topic, table)
+        List<Question> active = questionTableService.getTableQuestions(
+                QuestionType.IMAGE_GUESS, topicFilter, tableNumber, total
+        );
 
         List<StoredQuestion> deck = new ArrayList<>();
         for (Question q : active) {

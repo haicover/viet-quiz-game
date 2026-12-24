@@ -19,8 +19,12 @@ public final class RoomDtos {
             GameshowMode gameMode,
             FamilyRoom.Variant variant,
             @Size(max = 64)
-            String topicFilter
+            String topicFilter,
+            Integer tableNumber
     ) {
+        public CreateRoomRequest(GameshowMode gameMode, FamilyRoom.Variant variant, String topicFilter) {
+            this(gameMode, variant, topicFilter, 1);
+        }
     }
 
     public record JoinRoomRequest(
@@ -35,7 +39,8 @@ public final class RoomDtos {
             GameshowMode gameMode,
             FamilyRoom.Variant variant,
             @Size(max = 64)
-            String topicFilter
+            String topicFilter,
+            Integer tableNumber
     ) {
     }
 
@@ -57,6 +62,7 @@ public final class RoomDtos {
             String gameIcon,
             String variant,
             String topicFilter,
+            int tableNumber,
             String status,
             UUID hostPlayerId,
             UUID selfPlayerId,

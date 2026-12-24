@@ -49,6 +49,7 @@ public class NhanhNhuChopGameService {
     private final ObjectMapper objectMapper;
     private final SimpMessagingTemplate messagingTemplate;
     private final FamilyHistoryService historyService;
+    private final QuestionTableService questionTableService;
     private final Clock clock;
 
     public NhanhNhuChopGameService(
@@ -59,6 +60,7 @@ public class NhanhNhuChopGameService {
             ObjectMapper objectMapper,
             SimpMessagingTemplate messagingTemplate,
             FamilyHistoryService historyService,
+            QuestionTableService questionTableService,
             Clock clock
     ) {
         this.roomRepository = roomRepository;
@@ -68,6 +70,7 @@ public class NhanhNhuChopGameService {
         this.objectMapper = objectMapper;
         this.messagingTemplate = messagingTemplate;
         this.historyService = historyService;
+        this.questionTableService = questionTableService;
         this.clock = clock;
     }
 
@@ -87,7 +90,7 @@ public class NhanhNhuChopGameService {
         state.bestStreak = 0;
         state.turnPlayerIdx = 0;
         state.deadlineAt = now.plusSeconds(DURATION_SECONDS);
-        state.deck = buildDeck(room.getVariant() == FamilyRoom.Variant.CLASSIC ? 30 : 24, room.getTopicFilter());
+        state.deck = buildDeck(QuestionTableService.TABLE_SIZE, room.getTopicFilter(), room.getTableNumber());
 
         room.setStatus(FamilyRoom.Status.IN_PROGRESS);
         saveState(room, state);
@@ -188,19 +191,12 @@ public class NhanhNhuChopGameService {
         });
     }
 
-    private List<StoredQuestion> buildDeck(int count, String topicFilter) {
+    private List<StoredQuestion> buildDeck(int count, String topicFilter, int tableNumber) {
         List<StoredQuestion> pool = new ArrayList<>();
-        List<Question> preferred = new ArrayList<>();
-        List<Question> allActive = new ArrayList<>(questionRepository.findByTypeAndActiveTrueOrderByCodeAsc(QuestionType.MULTIPLE_CHOICE));
-        if (topicFilter != null && !topicFilter.isBlank() && !"ALL".equalsIgnoreCase(topicFilter)) {
-            preferred.addAll(questionRepository.findByTypeAndTopicCodeAndActiveTrueOrderByCodeAsc(QuestionType.MULTIPLE_CHOICE, topicFilter));
-            allActive.removeIf(q -> topicFilter.equalsIgnoreCase(q.getTopicCode()));
-        }
-        Collections.shuffle(preferred, RANDOM);
-        Collections.shuffle(allActive, RANDOM);
-
-        List<Question> dbQuestions = new ArrayList<>(preferred);
-        dbQuestions.addAll(allActive);
+        // Strict disjoint 10-question slice for this (topic, table)
+        List<Question> dbQuestions = questionTableService.getTableQuestions(
+                QuestionType.MULTIPLE_CHOICE, topicFilter, tableNumber, count
+        );
 
         for (Question q : dbQuestions) {
             List<QuestionChoice> qChoices = choiceRepository.findByQuestionIdOrderByChoiceLabelAsc(q.getId());

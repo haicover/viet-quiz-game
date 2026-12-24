@@ -49,6 +49,9 @@ public class FamilyRoom {
     @Column(name = "topic_filter", nullable = false, length = 64)
     private String topicFilter = "ALL";
 
+    @Column(name = "table_number", nullable = false)
+    private int tableNumber = 1;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 24)
     private Status status = Status.LOBBY;
@@ -103,6 +106,8 @@ public class FamilyRoom {
     public void setVariant(Variant variant) { this.variant = variant; }
     public String getTopicFilter() { return topicFilter; }
     public void setTopicFilter(String topicFilter) { this.topicFilter = topicFilter; }
+    public int getTableNumber() { return tableNumber; }
+    public void setTableNumber(int tableNumber) { this.tableNumber = Math.max(1, tableNumber); }
     public Status getStatus() { return status; }
     public void setStatus(Status status) { this.status = status; }
     public UUID getHostPlayerId() { return hostPlayerId; }

@@ -479,6 +479,9 @@
     $("roomCodeDisplay").textContent = room.roomCode;
     $("roomVariantLabel").textContent = room.variant === "CLASSIC" ? "Bản chuẩn TV" : "Bản nhanh";
     $("roomTopicLabel").textContent = topicLabel(room.topicFilter);
+    if ($("roomTableLabel")) {
+      $("roomTableLabel").textContent = `Bàn ${room.tableNumber || 1} (10 câu)`;
+    }
     $("playerCount").textContent = room.players.length;
 
     const isHost = room.selfPlayerId && room.selfPlayerId === room.hostPlayerId;
@@ -494,6 +497,9 @@
     if ($("roomGameSelect")) $("roomGameSelect").value = room.gameMode;
     $("variantSelect").value = room.variant;
     $("roomTopicSelect").value = room.topicFilter;
+    if (isHost && room.status === "LOBBY") {
+      loadRoomTables(room.gameMode, room.topicFilter, room.tableNumber || 1);
+    }
 
     const list = $("playerList");
     list.innerHTML = "";
@@ -528,16 +534,42 @@
     }
   }
 
+  async function loadRoomTables(gameMode, topic, selectedTable) {
+    const sel = $("roomTableSelect");
+    const meta = $("roomTableMeta");
+    if (!sel) return;
+    try {
+      const info = await api(`/api/family/tables?gameMode=${encodeURIComponent(gameMode)}&topic=${encodeURIComponent(topic || "ALL")}`);
+      sel.innerHTML = "";
+      const maxRender = Math.min(info.totalTables, 100);
+      for (let t = 1; t <= maxRender; t++) {
+        const opt = document.createElement("option");
+        opt.value = String(t);
+        opt.textContent = `Bàn ${t} (10 câu)`;
+        if (t === Number(selectedTable)) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      if (meta) {
+        meta.textContent = `Chủ đề này có ${info.totalQuestions} câu (${info.totalTables} bàn không trùng nhau).`;
+      }
+    } catch (_) {}
+  }
+
   async function updateRoomSettings() {
     if (!state.currentRoom) return;
     showError("roomError", "");
     try {
+      const nextGame = $("roomGameSelect") ? $("roomGameSelect").value : state.currentRoom.gameMode;
+      const nextTopic = $("roomTopicSelect").value;
+      const topicChanged = nextTopic !== state.currentRoom.topicFilter || nextGame !== state.currentRoom.gameMode;
+      const nextTable = topicChanged ? 1 : Number(($("roomTableSelect") && $("roomTableSelect").value) || 1);
       const updated = await api(`/api/rooms/${state.currentRoom.roomCode}`, {
         method: "PATCH",
         body: JSON.stringify({
-          gameMode: $("roomGameSelect") ? $("roomGameSelect").value : state.currentRoom.gameMode,
+          gameMode: nextGame,
           variant: $("variantSelect").value,
-          topicFilter: $("roomTopicSelect").value
+          topicFilter: nextTopic,
+          tableNumber: nextTable
         })
       });
       state.currentRoom = updated;
@@ -545,6 +577,10 @@
     } catch (err) {
       showError("roomError", err.message);
     }
+  }
+
+  if ($("roomTableSelect")) {
+    $("roomTableSelect").addEventListener("change", updateRoomSettings);
   }
 
   function showPodium(title, entries) {

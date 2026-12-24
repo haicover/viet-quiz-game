@@ -167,6 +167,10 @@
               <span>Chủ đề:</span>
               <strong id="roomTopicLabel">Tất cả chủ đề VN</strong>
             </div>
+            <div class="setting-row">
+              <span>Bàn chơi:</span>
+              <strong id="roomTableLabel">Bàn 1 (10 câu)</strong>
+            </div>
           </div>
           <div id="hostControls" class="host-controls hidden">
             <label for="roomGameSelect">Đổi trò chơi (giữ nguyên phòng & người nhà)</label>
@@ -179,11 +183,16 @@
             </select>
             <label for="variantSelect">Thời lượng</label>
             <select id="variantSelect">
-              <option value="QUICK">Bản nhanh (5–10 phút, hợp cả nhà)</option>
-              <option value="CLASSIC">Bản chuẩn TV (15–25 phút)</option>
+              <option value="QUICK">Bản nhanh (10 câu / bàn)</option>
+              <option value="CLASSIC">Bản chuẩn TV</option>
             </select>
             <label for="roomTopicSelect">Chủ đề câu hỏi</label>
             <select id="roomTopicSelect"></select>
+            <label for="roomTableSelect">Chọn Bàn (10 câu riêng biệt — không trùng nhau)</label>
+            <select id="roomTableSelect">
+              <option value="1">Bàn 1 (10 câu)</option>
+            </select>
+            <span id="roomTableMeta" class="hint"></span>
           </div>
           <p id="guestWaitNote" class="hint" style="margin-top:12px;">Chỉ chủ phòng (👑) mới thay đổi được cài đặt và bấm bắt đầu.</p>
         </section>

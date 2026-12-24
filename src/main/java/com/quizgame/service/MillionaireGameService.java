@@ -61,6 +61,7 @@ public class MillionaireGameService {
     private final ObjectMapper objectMapper;
     private final SimpMessagingTemplate messagingTemplate;
     private final FamilyHistoryService historyService;
+    private final QuestionTableService questionTableService;
     private final Clock clock;
 
     public MillionaireGameService(
@@ -71,6 +72,7 @@ public class MillionaireGameService {
             ObjectMapper objectMapper,
             SimpMessagingTemplate messagingTemplate,
             FamilyHistoryService historyService,
+            QuestionTableService questionTableService,
             Clock clock
     ) {
         this.roomRepository = roomRepository;
@@ -80,6 +82,7 @@ public class MillionaireGameService {
         this.objectMapper = objectMapper;
         this.messagingTemplate = messagingTemplate;
         this.historyService = historyService;
+        this.questionTableService = questionTableService;
         this.clock = clock;
     }
 
@@ -95,7 +98,7 @@ public class MillionaireGameService {
         }
 
         int total = room.getVariant() == FamilyRoom.Variant.CLASSIC ? 15 : 10;
-        List<StoredQuestion> deck = buildDeck(total, room.getTopicFilter());
+        List<StoredQuestion> deck = buildDeck(total, room.getTopicFilter(), room.getTableNumber());
 
         StoredState state = new StoredState();
         state.phase = "QUESTION";
@@ -294,19 +297,11 @@ public class MillionaireGameService {
         return toView(room, state, sessionKey, isHost);
     }
 
-    private List<StoredQuestion> buildDeck(int total, String topicFilter) {
-        List<Question> preferred = new ArrayList<>();
-        List<Question> allActive = new ArrayList<>(questionRepository.findByTypeAndActiveTrueOrderByCodeAsc(QuestionType.MULTIPLE_CHOICE));
-        if (topicFilter != null && !topicFilter.isBlank() && !"ALL".equalsIgnoreCase(topicFilter)) {
-            preferred.addAll(questionRepository.findByTypeAndTopicCodeAndActiveTrueOrderByCodeAsc(QuestionType.MULTIPLE_CHOICE, topicFilter));
-            allActive.removeIf(q -> topicFilter.equalsIgnoreCase(q.getTopicCode()));
-        }
-        Collections.shuffle(preferred, RANDOM);
-        Collections.shuffle(allActive, RANDOM);
-
-        // Put selected topic questions first, then top up with general pool so 10/15 tiers always fill
-        List<Question> activeMc = new ArrayList<>(preferred);
-        activeMc.addAll(allActive);
+    private List<StoredQuestion> buildDeck(int total, String topicFilter, int tableNumber) {
+        // Strict disjoint slice for this (topic, table): Bàn 1 NEVER shares questions with Bàn 2!
+        List<Question> activeMc = new ArrayList<>(questionTableService.getTableQuestions(
+                QuestionType.MULTIPLE_CHOICE, topicFilter, tableNumber, total
+        ));
 
         List<StoredQuestion> easy = new ArrayList<>();
         List<StoredQuestion> medium = new ArrayList<>();
